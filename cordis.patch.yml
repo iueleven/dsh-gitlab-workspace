@@ -1,0 +1,4 @@
+- insert:
+    - id: gitlab-workspace
+      name: '@local/dsh-gitlab-workspace'
+      config: {}

@@ -1,0 +1,53 @@
+.glw :is(.gl-page-branches,.gl-page-commits,.gl-page-develop){padding-top:18px;overflow-wrap:anywhere}
+.glw :is(.dv-develop,.dv-setup,.dv-local,.dv-info){display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.glw .dv-develop{max-width:920px;margin-inline:auto;gap:18px}
+.glw .dv-path-help{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;font-size:13px}
+.glw .dv-path-help summary{cursor:pointer;color:var(--blue)}
+.glw .dv-path-help code{display:block;white-space:normal;overflow-wrap:anywhere;margin-block:6px}
+@container gl (max-width:520px){.glw .dv-setup .dv-controls>label{flex-basis:100%}.glw .dv-setup .dv-controls>button{width:100%}}
+.glw .dv-develop h2,.glw .dv-develop h3{margin:0}
+.glw :is(.dv-meta,.dv-controls,.dv-stats,.dv-history,.dv-sessionhead){display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.glw .dv-controls,.glw .dv-more>.row{align-items:flex-end}
+.glw :is(.dv-controls,.gl-branch-form>.row)>label{flex:1 1 176px}
+.glw .dv-controls>input{flex:1 1 152px}
+.glw .dv-controls>button{min-height:38px}
+.glw .dv-info{gap:3px}
+.glw :is(.dv-branch,.dv-commit){display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:13px 0}
+.glw :is(.dv-list,.dv-sessions)>*+*{border-top:1px solid var(--line)}
+.glw .dv-branch>.row,.glw .dv-sessionhead>.row:last-child{max-width:310px;justify-content:flex-end}
+.glw .dv-commit>.dv-meta{max-width:360px;justify-content:flex-end}
+.glw button.link.dv-name{color:var(--text);font-size:15px;font-weight:600;line-height:1.45;overflow-wrap:anywhere;padding:0;justify-self:start}
+.glw button.link.dv-name:hover{color:var(--accent)}
+.glw .dv-description{flex:1 1 120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.glw .dv-meta,.glw .dv-meta time,.glw .dv-description,.glw .dv-more summary{font-size:12.5px;color:var(--muted);gap:7px}
+.glw .dv-more summary{padding-block:6px;width:fit-content}
+.glw .dv-more summary:hover,.glw .dv-more[open] summary{color:var(--accent)}
+.glw .dv-more>.row{gap:6px;padding-block:5px}
+.glw .dv-more,.glw .dv-more code,.glw .dv-local code{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.glw .dv-session{padding:14px 0}
+.glw .dv-sessionhead{justify-content:space-between}
+.glw .dv-local{gap:6px;margin-top:6px}
+.glw .dv-local>.stack{gap:8px}
+.glw .dv-local pre{max-height:28vh;margin:0}
+.glw .dv-body{white-space:pre-wrap;max-width:74ch}
+.glw .dv-diff summary{font-weight:550;padding:12px 0}
+.glw .dv-diff pre{tab-size:4;max-width:100%;white-space:pre;overscroll-behavior-inline:contain}
+.glw .dv-stats button{margin-left:auto}
+.glw .gl-page-commits h2{font-size:24px;margin:0}
+.glw .dv-history{gap:8px;max-width:600px}
+.glw .dv-history :is(select,input[type=search],button){font-size:13px;min-height:32px;height:32px;padding-block:0}
+.glw .dv-history select{width:140px;max-width:46%}.glw .dv-history input[type=search]{flex:1 1 110px}
+.glw button.dv-back{align-self:flex-start}
+@container gl (max-width:740px){
+ .glw :is(.dv-branch,.dv-commit){grid-template-columns:minmax(0,1fr);gap:5px;padding:11px 0}
+ .glw .dv-branch>.row,.glw .dv-sessionhead>.row:last-child,.glw .dv-commit>.dv-meta{max-width:100%;justify-content:flex-start}
+ .glw .dv-sessionhead{gap:5px}
+ .glw .dv-description{flex-basis:100%}
+ .glw .dv-info>.row{gap:4px 7px}
+}
+@container gl (max-width:460px){
+ .glw .dv-setup .dv-controls>label,.glw .gl-page-commits .dv-controls>label{flex-basis:100%}
+ .glw .dv-setup,.glw .dv-controls{gap:10px}
+ .glw .dv-controls>button.primary,.glw .dv-setup>.row>button.primary{flex:1 1 auto}
+ .glw .dv-setup>.row>button.primary{min-height:40px}
+}

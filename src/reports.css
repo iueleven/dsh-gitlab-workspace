@@ -1,0 +1,10 @@
+.glw .gl-reports{min-width:0;max-width:100%;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.glw .gl-reports>.row button{font-size:13px;min-height:32px;padding:5px 10px}
+.glw .gl-reports button[aria-expanded=true]{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.glw .gl-report-preview .row:last-child{justify-content:flex-end}
+.glw .gl-report-preview li.warn{color:var(--danger)}
+.glw .gl-report-preview{display:grid;gap:8px;background:var(--sheet);padding:16px;margin-top:8px;border-radius:16px;line-height:1.55;max-width:72ch}
+.glw .gl-report-preview ul{padding:0;margin:0;list-style:none}
+.glw .gl-report-preview li{padding:6px 0;border-bottom:1px solid var(--line)}
+.glw .gl-report-preview .row{gap:8px;flex-wrap:wrap}
+.glw .gl-report-preview .row:first-child button{margin-inline-start:auto}

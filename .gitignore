@@ -1,0 +1,8 @@
+artifacts/
+dist/
+/*.png
+/*.jpg
+/*.zip
+node_modules/
+__pycache__/
+.env*

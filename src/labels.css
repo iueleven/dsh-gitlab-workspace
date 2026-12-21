@@ -1,0 +1,15 @@
+.glw .gl-labels,.glw .gl-label-bar,.glw .gl-label-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%}
+.glw .gl-labels{display:inline-flex;vertical-align:middle}
+.glw .gl-label{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;min-height:22px;padding:2px 8px;border:0;border-radius:4px;background:var(--sheet);color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 14%,transparent);font-size:12px;font-weight:550;line-height:18px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.glw button.gl-label:hover{text-decoration:underline;text-underline-offset:2px}
+.glw .gl-label-filter{min-width:0;color:var(--muted);font-size:13px}
+.glw .gl-label-bar>button:not(.gl-label),.glw .gl-label-panel>button{font-size:13px;min-height:32px}
+.glw .gl-label-bar>button[aria-expanded=true]{color:var(--blue)}
+.glw .gl-label-panel{margin-top:8px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;background:var(--sheet);border-radius:12px}
+.glw .gl-label-panel input{width:100%;min-width:0;font-size:14px}
+.glw .gl-label-options{grid-column:1/-1;grid-row:2;max-height:208px;overflow:auto;overscroll-behavior:contain;padding:3px}
+.glw .gl-label-options>button{display:flex;align-items:center;gap:6px;padding:4px 6px;max-width:100%;min-height:32px;background:none;font-size:13px}
+.glw .gl-label-options>button:is(:hover,[aria-pressed=true]){background:var(--bg)}
+.glw .gl-label-check{display:grid;place-items:center;flex:none;width:16px;height:16px;color:var(--blue);border:1px solid var(--line);border-radius:4px}
+.glw [aria-pressed=true]>.gl-label-check{border-color:currentColor}
+.glw :is(.gl-label-filter,.gl-labels) button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}

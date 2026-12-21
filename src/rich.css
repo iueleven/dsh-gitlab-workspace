@@ -1,0 +1,54 @@
+.glw .gl-rich{min-width:0;max-width:100%;line-height:1.7;font-size:14px;overflow-wrap:anywhere}
+.glw .gl-rich :is(h1,h2,h3,h4,h5,h6){font-weight:650;line-height:1.4;letter-spacing:-.01em;margin:1.2em 0 .45em}
+.glw .gl-rich h1{font-size:1.55em}
+.glw .gl-rich h2{font-size:1.34em}
+.glw .gl-rich h3{font-size:1.16em}
+.glw .gl-rich :is(h4,h5,h6){font-size:1em}
+.glw .gl-rich :is(p,ol,ul,blockquote,pre,.gl-rich-table){margin:0 0 .85em}
+.glw .gl-rich p{white-space:pre-wrap;max-width:76ch}
+.glw .gl-rich a{padding:0;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
+.glw .gl-rich img{display:inline-block;max-width:100%;height:auto;vertical-align:middle;border-radius:4px}
+.glw .gl-rich hr{border:0;border-top:1px solid var(--line);margin:1.3em 0}
+.glw .gl-rich blockquote{padding:.4em 1em;border-inline-start:1px solid var(--muted);background:var(--sheet);color:var(--text)}
+.glw .gl-rich :is(ul,ol){padding-inline-start:1.65em;list-style-position:outside}
+.glw .gl-rich ul{list-style-type:disc}
+.glw .gl-rich ol{list-style-type:decimal}
+.glw .gl-rich li{margin:.18em 0}
+.glw .gl-rich li>p{margin:0}
+.glw .gl-rich li.gl-check{position:relative;list-style:none}
+.glw .gl-rich .gl-check>input{position:absolute;inset-inline-start:-1.55em;top:.32em;margin:0;width:1.05em;height:1.05em;opacity:1}
+.glw .gl-rich :is(pre,code){font: .92em/1.6 Consolas,monospace;background:var(--sheet)}
+.glw .gl-rich pre{padding:12px 15px;white-space:pre;overflow:auto;tab-size:4;border-radius:8px}
+.glw .gl-rich pre code{padding:0;font:inherit;background:transparent}
+.glw .gl-lang{display:block;margin-bottom:6px;color:var(--muted)}
+.glw .gl-rich-table{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px}
+.glw .gl-rich-table table{width:max-content;min-width:100%;border-collapse:collapse}
+.glw .gl-rich-table :is(th,td){padding:8px 12px;min-width:5em;max-width:36ch;border-inline-end:1px solid var(--line);vertical-align:top;white-space:pre-wrap}
+.glw .gl-rich-table th{color:var(--text);font-size:inherit;font-weight:600;background:var(--sheet)}
+.glw .gl-rich-table tr>:last-child{border-inline-end:0}
+.glw .gl-rich-table tbody tr:last-child td{border-bottom:0}
+.glw .gl-rich>:first-child,.glw .gl-rich blockquote>:first-child{margin-top:0}
+.glw .gl-rich>:last-child,.glw .gl-rich :is(blockquote,li)>:last-child{margin-bottom:0}
+.glw .gl-editor{min-width:0;width:100%}
+.glw .gl-editor-heading,.glw .gl-editor-heading>div,.glw .gl-editor-tools{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
+.glw .gl-editor-heading{justify-content:space-between;gap:8px;margin-bottom:6px}
+.glw .gl-editor button{min-height:30px;padding:4px 9px;border:0;background:transparent;border-radius:8px}
+.glw .gl-editor button[aria-pressed=true]{background:var(--sheet);color:var(--accent);font-weight:600}
+.glw .gl-editor-body{border:1px solid var(--line);border-radius:12px;min-width:0}
+.glw .gl-editor-body:focus-within{border-color:var(--accent)}
+.glw .gl-editor-tools{padding:5px;border-radius:8px 8px 0 0;background:var(--sheet);border-bottom:1px solid var(--line)}
+.glw .gl-editor-tools button{padding-inline:7px}
+.glw .gl-editor textarea,.glw .gl-editor-preview{display:block;padding:12px 14px;min-height:9em;font:inherit;line-height:1.7;background:transparent;border:0;border-radius:0 0 8px 8px}
+.glw .gl-editor textarea:focus-visible{outline:none}
+.glw .gl-editor .gl-issue-tool{color:var(--accent);font-weight:600}
+.glw .gl-editor .gl-issue-tool[aria-expanded=true]{background:var(--bg)}
+.glw .gl-mr-issues{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.glw .gl-mr-issues .row{gap:4px}
+.glw .gl-mr-issues input[type=search]{flex:1 1 140px;padding-block:5px;font-size:13px}
+.glw .gl-mr-options{overflow:auto;max-height:186px;overscroll-behavior:contain}
+.glw .gl-mr-options label{display:flex;align-items:baseline;gap:8px;padding:5px;border-radius:7px;cursor:pointer;overflow-wrap:anywhere}
+.glw .gl-mr-options label:hover,.glw .gl-mr-options label:focus-within{background:var(--sheet)}
+.glw .gl-mr-options small{flex:none}
+.glw .gl-mr-issues code{padding:8px 10px;white-space:pre-wrap;max-height:9em;overflow:auto}
+.glw .gl-mr-issues .row:last-child small{margin-right:auto}
+.glw .gl-mr-issues button.primary{color:white;background:#0071e3}

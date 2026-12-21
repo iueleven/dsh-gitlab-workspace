@@ -1,0 +1,57 @@
+.glw .gl-plan{min-width:0;font-size:14px;container:plan / inline-size}
+.glw .gl-plan form,.glw .gl-plan-row,.glw .gl-plan-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.glw .ag-toolbar,.glw .ag-filters,.glw .ag-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.glw .ag-toolbar{color:var(--muted);margin-bottom:12px}
+.glw .ag-toolbar progress{width:clamp(44px,15%,112px);height:6px;accent-color:var(--blue)}
+.glw .ag-toolbar button{margin-inline-start:auto}
+.glw .gl-plan .ag-search{display:grid;grid-template-columns:minmax(0,1fr) auto;max-width:520px;margin-bottom:10px}
+.glw .ag-search input{width:100%;min-width:0}
+.glw .gl-plan :is(.ag-toolbar,.ag-search,.ag-editor) :is(input,button,select){min-height:34px;font-size:13px;padding-inline:10px}
+.glw .ag-filters{gap:4px;margin-bottom:6px}
+.glw .ag-filters button,.glw .ag-line button.ag-time{display:inline-flex;gap:6px;align-items:center;background:none;padding:6px 8px;font-size:13px;color:var(--muted);border:0}
+.glw .ag-filters button:is(:hover,[aria-pressed=true]),.glw .ag-line button.ag-time:hover{background:var(--sheet);color:var(--text)}
+.glw .ag-filters button[aria-pressed=true]{font-weight:650;box-shadow:inset 0 -2px var(--blue)}
+.glw .gl-plan [data-level]{--mark:var(--muted)}
+.glw .gl-plan [data-level=critical]{--mark:light-dark(#b42338,#ff949c)}
+.glw .gl-plan [data-level=urgent]{--mark:light-dark(#994900,#ffbd75)}
+.glw .gl-plan [data-level=important]{--mark:light-dark(#155ac0,#9bc3ff)}
+.glw .gl-plan [data-level=temporary]{--mark:light-dark(#147057,#74d9bd)}
+.glw .ag-filters button:not([data-level=''])::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--mark)}
+.glw .gl-plan select.ag-priority{font-size:13px;min-height:30px;max-width:100%;color:var(--mark);background-color:color-mix(in srgb,var(--mark) 9%,var(--bg));border:0;border-radius:6px;padding:4px 6px;cursor:pointer}
+.glw .ag-priority option{color:var(--text);background:var(--bg)}
+.glw .ag-item{border-top:1px solid var(--line);padding-block:10px;color:var(--text);font-size:14px}
+.glw .ag-line input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--blue);cursor:pointer}
+.glw .ag-line .ag-time{font-variant-numeric:tabular-nums;min-width:68px;justify-content:center}
+.glw .ag-title{flex:1 1 180px;min-width:0;overflow-wrap:anywhere;line-height:1.55}
+.glw .ag-title button.link{padding:0;font-size:14px;line-height:1.55;color:var(--text);text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.glw .ag-title button.link:hover{color:var(--blue);text-decoration:underline}
+.glw .ag-item[data-done=true] .ag-title,.glw .ag-item[data-done=true] .ag-title button{color:var(--muted);text-decoration:line-through}
+.glw .ag-line>button.link{font-size:13px;padding-inline:4px}
+.glw .ag-group,.glw .ag-empty{padding-block:12px;color:var(--muted);font-size:13px}
+.glw .ag-group>.ag-item:first-of-type{margin-top:8px}
+.glw .gl-plan .ag-editor{padding:12px;background:var(--sheet);border-radius:12px;margin:8px 0 12px;align-items:flex-end}
+.glw .ag-editor>input{flex-basis:100%;width:100%}
+.glw .ag-editor label{display:grid;gap:4px;font-size:13px;color:var(--muted);min-width:0;flex:1 1 125px}
+.glw .ag-editor label input{min-width:0;width:100%}
+.glw .ag-editor>.row{margin-left:auto}
+@container plan (min-width:710px){.glw .ag-head{display:flex;align-items:center;justify-content:space-between;gap:20px}.glw .ag-toolbar{gap:14px}.glw .ag-search{flex:1}.glw .ag-toolbar progress{width:92px}}
+@container plan (max-width:570px){.glw .ag-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px}.glw .ag-title{grid-row:1;grid-column:2/-1}.glw .ag-line input{grid-row:1;grid-column:1}.glw .ag-line .ag-time{grid-column:1/3;justify-self:start}.glw .ag-line>button.link{grid-column:2/4;justify-self:start}.glw .gl-plan-more{grid-column:4;justify-self:end}.glw .gl-plan-more[open]{grid-column:1/-1}.glw .ag-filters button{padding-inline:5px}}
+.glw .gl-plan .gl-plan-results{margin:0 0 12px;padding:10px 12px;border:0;border-radius:12px;background:var(--sheet);overscroll-behavior:contain}
+.glw .gl-plan-row>input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--blue);cursor:pointer}
+.glw .gl-plan-row>button:not(.primary),.glw .gl-plan-more summary{padding:6px;font-size:13px;background:none;color:var(--muted);cursor:pointer}
+.glw .gl-plan-more[open]{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+.glw .gl-plan-more[open] summary{color:var(--blue)}
+.glw .gl-plan-actions button:last-child{color:var(--danger)}
+.glw .gl-plan-results{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);max-height:360px;overflow:auto}
+.glw .gl-plan-results .gl-plan-body small{display:block}
+.glw .gl-plan form input,.glw .gl-plan-body{min-width:0;flex:1 1 120px;overflow-wrap:anywhere}
+.glw .gl-plan-row{padding:8px 0}
+.glw .gl-plan-row+.gl-plan-row{border-top:1px solid var(--line)}
+.glw .gl-plan .gl-plan-body button{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;padding-inline:0}
+.glw .gl-plan-body[data-done=true]>*{color:var(--muted);text-decoration:line-through}
+.glw .gl-plan small,.glw .gl-plan summary,.glw .gl-plan-actions button{font-size:13px;font-variant-numeric:tabular-nums}
+.glw .gl-plan-actions{gap:4px;margin-left:auto}
+.glw .gl-plan-actions button{background:none;color:var(--muted);padding:4px 6px;min-height:32px}
+.glw .gl-plan-actions button:enabled:hover{color:var(--text);background:var(--sheet)}
+.glw .gl-plan :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@container plan (max-width:320px){.glw .gl-plan form :is(input,button){padding-inline:6px;font-size:13px}.glw .gl-plan-row{gap:4px}}

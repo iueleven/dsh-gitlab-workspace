@@ -1,0 +1,30 @@
+.glw .mg-root{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;font-variant-numeric:tabular-nums}
+.glw .mg-root>.mg-bar form{flex:1 1 240px}
+.glw .mg-root>.mg-bar form input{flex:1;min-width:0}
+.glw .mg-matches{display:grid;max-height:280px;overflow:auto;overscroll-behavior:contain;padding:8px;background:var(--sheet);border-radius:12px}
+.glw .mg-matches>button,.glw .mg-risk button.link,.glw .mg-path button.link:first-of-type{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.glw .mg-matches>button{background:transparent;padding:9px 12px}
+.glw .mg-matches>button:hover,.glw .mg-counts button:enabled:hover{background:var(--bg)}
+.glw .mg-person summary{cursor:pointer}.glw .mg-person[open] summary>span:first-child{color:var(--blue)}
+.glw .mg-person summary>.mg-stats small{white-space:nowrap}
+.glw .mg-root :is(section,article,details){min-width:0;overflow-wrap:anywhere}
+.glw .mg-root h2,.glw .mg-root h3{font-size:24px;margin:0;line-height:1.4}
+.glw .mg-root h3{font-size:18px}
+.glw .mg-bar,.glw .mg-path,.glw .mg-stats,.glw .mg-person summary>span{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.glw .mg-bar{margin-bottom:12px}.glw .mg-root>.mg-bar{margin-bottom:0}
+.glw .mg-bar :is(h2,h3){margin-right:auto}
+.glw .mg-bar :is(button,input[type=search],select){min-height:32px;height:32px;max-width:100%;padding-block:0;font-size:13px;border-radius:8px}
+.glw .mg-bar select{max-width:min(320px,100%)}.glw .mg-bar input{width:170px}.glw .mg-bar form{min-width:0}
+.glw .mg-project{padding-block:12px}.glw .mg-path{margin-bottom:8px}.glw .mg-path button.link:first-of-type,.glw .mg-risk button.link{font-size:14px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.glw .mg-path button.link:last-child{margin-left:auto}
+.glw .mg-counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;background:var(--sheet);border-radius:16px;padding:8px}
+.glw .mg-counts button{display:grid;align-content:space-between;text-align:left;gap:4px;background:transparent;min-width:0}
+.glw .mg-counts strong{font-size:26px;font-weight:600}
+.glw .mg-columns{display:grid;grid-template-columns:minmax(0,1.64fr) minmax(300px,1fr);gap:24px}
+.glw .mg-rows>*+*{border-top:1px solid var(--line)}.glw .mg-risk,.glw .mg-person{padding:12px 0}
+.glw .mg-risk{display:grid;gap:5px;justify-items:start}.glw .mg-risk .gl-badge{border-radius:4px}
+.glw .mg-person summary>span{display:inline-flex;vertical-align:middle;font-weight:600}.glw .mg-person summary>.mg-stats{display:flex;font-weight:400;padding-top:5px}
+.glw .mg-person b{color:var(--text)}.glw .mg-person>div,.glw .mg-errors>div{padding-top:8px}.glw .mg-person>div small{display:block}
+.glw .mg-errors summary{color:var(--danger)}
+@container gl (max-width:820px){.glw .mg-columns{grid-template-columns:minmax(0,1fr)}.glw .mg-counts{grid-template-columns:repeat(3,minmax(0,1fr))}.glw .mg-root>.mg-bar h2{flex-basis:100%}}
+@container gl (max-width:480px){.glw .mg-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.glw .mg-bar form{width:100%}.glw .mg-bar form input{flex:1}.glw .mg-root>.mg-bar select{flex:1;min-width:0}.glw .mg-counts button{padding:5px}.glw .mg-columns .mg-bar input{width:128px}}

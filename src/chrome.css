@@ -1,0 +1,46 @@
+.glw .gl-face{display:inline-grid;place-items:center;flex:none;vertical-align:middle;overflow:hidden;border-radius:50%;background:hsl(var(--face-hue) 35% 43%);color:white;font-weight:600;line-height:1;user-select:none;isolation:isolate}
+.glw .gl-face img{display:block;width:100%;height:100%;object-fit:cover}
+.glw .gl-avatar{border-radius:50%;padding:0;border:0;background:none}
+.glw .gl-avatar:hover .gl-face{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 26%,transparent)}
+.glw .gl-head{padding-block:9px;border-bottom:1px solid var(--line)}
+.glw .gl-projectbar{align-items:center;gap:10px;padding:14px clamp(16px,3cqw,38px) 7px}
+.glw .gl-projectbar button.gl-path{min-height:32px;font-size:17px;text-align:left;letter-spacing:-.015em;max-width:100%}
+.glw .gl-projectbar button.gl-path:hover{color:var(--accent)}
+.glw.gl-shell>.gl-nav{padding:0 clamp(12px,2.3cqw,30px);gap:clamp(1px,.55cqw,8px);scrollbar-width:thin}
+.glw.gl-shell>.gl-nav button{border-radius:0;padding:12px 9px 11px;background:transparent;border-bottom:2px solid transparent;box-shadow:none;font-weight:500}
+.glw.gl-shell>.gl-nav button{border-width:0 0 2px}
+.glw.gl-shell>.gl-nav button[aria-current]{color:var(--text);border-bottom-color:var(--accent);font-weight:650}
+.glw :is(.gl-modes,.is-states,.gl-nav) button:focus:not(:focus-visible){outline:none}
+.glw.gl-shell>.gl-nav button:hover{color:var(--text);background:var(--hover)}
+.glw .gl-projectbar+.gl-nav+.gl-body>.gl-content{padding:22px clamp(16px,3cqw,38px) 56px}
+.glw .gl-projectbar+.gl-nav+.gl-body h1{font-size:24px;margin-bottom:18px}
+.glw .gl-shortcuts>div>progress{width:75px}
+.glw .gl-resume section>button{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.glw .gl-resume section>button b{display:grid;grid-template-columns:auto minmax(0,1fr);text-align:left}
+.glw .gl-resume section>button small{padding-left:30px}
+.glw .gl-shortcuts .gl-chat-start{color:var(--accent)}
+.glw .gl-body{scrollbar-gutter:stable}
+.glw .gl-content :is(input,textarea,select,button):focus-visible{outline-offset:2px}
+.glw :is(button,summary){touch-action:manipulation}
+ .glw .gl-shortcuts{position:relative;gap:8px;flex-wrap:nowrap;align-items:center}
+.glw .gl-shortcuts button[aria-expanded],.glw .gl-shortcuts .gl-chat-start{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;border-radius:8px;font-size:13px;padding:0 11px}
+.glw .gl-shortcuts button[aria-expanded=true] svg{transform:rotate(180deg)}
+.glw .gl-shortcuts .gl-chat-start{background:transparent;color:var(--accent);font-weight:500}
+.glw .gl-shortcuts .gl-chat-start:hover{background:var(--hover)}
+.glw .gl-create-options,.glw .gl-shortcuts .gl-resume{position:absolute;right:0;top:calc(100% + 6px);z-index:12;border:1px solid var(--line);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 24px #0002;border-radius:12px;padding:6px;max-width:calc(100cqw - 32px)}
+.glw .gl-create-options{display:grid;width:160px;gap:2px}
+.glw .gl-create-options button{background:transparent;text-align:left;border-radius:4px;padding:6px 10px}
+.glw .gl-create-options button:hover:not(:disabled){background:var(--hover)}
+.glw .gl-shortcuts .gl-resume{padding:10px}
+.glw .gl-shortcuts .gl-resume button{white-space:normal;overflow-wrap:anywhere}
+.glw .gl-feed-end{min-height:1px;grid-column:1/-1}
+.glw .gl-pipeline-alert{bottom:auto;top:60px;gap:6px;width:min(370px,90vw);overflow-wrap:anywhere;border:1px solid var(--line)}
+.glw .gl-pipeline-alert .row{justify-content:space-between}
+.glw .gl-loading{display:block;width:min(220px,75%);height:12px;margin:10px 0;border-radius:4px;background:var(--hover);animation:gl-wait .18s step-end both}
+@keyframes gl-wait{from{opacity:0}to{opacity:1}}
+.glw .gl-body>.gl-content{max-width:1320px;padding:22px clamp(16px,3cqw,38px) 56px}
+.glw .gl-body>.gl-content>h1{font-size:24px;line-height:1.35;font-weight:650;letter-spacing:-.02em;margin-bottom:16px}
+.glw .gl-body>.gl-content .gl-section-title{margin-bottom:8px}
+@container gl (max-width:740px){.glw .gl-projectbar{padding:8px 14px 4px;gap:6px}.glw .gl-projectbar button.gl-path{font-size:15px;min-height:24px}.glw .gl-shortcuts{width:auto;margin-left:auto;gap:4px}.glw .gl-shortcuts button[aria-expanded],.glw .gl-shortcuts .gl-chat-start{font-size:12px;padding-inline:8px;gap:4px}.glw.gl-shell>.gl-nav button{padding:9px 8px;font-size:13px}.glw .gl-body>.gl-content,.glw .gl-projectbar+.gl-nav+.gl-body>.gl-content{padding:15px 13px 48px}.glw .gl-body{scrollbar-gutter:auto}}
+@container gl (max-width:480px){.glw .gl-shortcuts{width:100%;justify-content:flex-end}.glw .gl-shortcuts .gl-chat-start{margin-right:auto}.glw .gl-resume{max-height:40vh}.glw .gl-head{padding:8px 11px;gap:7px}}
+@media(prefers-reduced-motion:reduce){.glw *{animation:none!important;transition:none!important}}
