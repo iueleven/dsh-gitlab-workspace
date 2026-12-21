@@ -1,7 +1,8 @@
 {
   "name":"@local/dsh-gitlab-workspace", "version":"1.1.1", "type":"module", "private":true,
+  "license":"MIT",
   "engines":{"dsh":"^0.3.0-rc.2"},
   "exports":{".":"./index.js","./client":"./client.js","./icon":"./icon.svg","./locale/*.json":"./locale/*.json"},
-  "files":["index.js","bridge.js","client.js","auth.js","oauth.json","ai.js","dev.js","cordis.patch.yml","locale","icon.svg","README.md"],
+  "files":["index.js","bridge.js","client.js","auth.js","oauth.json","ai.js","dev.js","cordis.patch.yml","locale","icon.svg","README.md","README.en.md","LICENSE"],
   "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","immediately":true,"inject":["@deepseek-ai/dsh-client-ui-conversation"]}}
 }

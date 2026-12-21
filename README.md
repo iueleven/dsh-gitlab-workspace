@@ -1,4 +1,17 @@
-# GitLab 工作台 1.1.1
+# GitLab Workspace · GitLab 工作台
+
+简体中文 · [English](README.en.md) · [下载 Windows 离线包](https://github.com/iueleven/dsh-gitlab-workspace/releases/latest) · [MIT](LICENSE)
+
+在 DeepSeek Harness（DSH）里安排今天的工作、从 GitLab Issue 开始开发，并跟进合并请求和流水线。适用于使用自建 GitLab 的 Windows 团队。它是独立社区插件，不需要额外部署服务。
+
+| 我想做什么 | 从哪里开始 |
+| --- | --- |
+| 安排一天的工作 | 个人工作台 → 搜索 `#156` → 加入今日计划 → 设置时间和重要程度 |
+| 接手开发 | Issue → 开始开发 → 选择分支和仓库 → 关联 DSH 会话 |
+| 审查代码 | 合并请求 → 查看差异与讨论 → 核对审批和 CI 状态 |
+| 跟进交付 | 项目管理 → 查看风险和成员分布 → 打开原始事项 |
+
+下载 Release 附件 `GitLab-Workspace-1.1.1-Windows.zip`，不是 GitHub 自动生成的源码压缩包。可用 PowerShell 的 `Get-FileHash` 对照同名 `.sha256` 文件。
 
 升级后请保存工作，完全退出 DSH NEXT（包括托盘）并重新启动。仅刷新页面不会替换已载入的后端模块。目录选择通过后端能力检查后才会调用 Windows 选择器。
 
@@ -42,3 +55,16 @@
 - 在账号设置中可关闭「我的 MR 流水线提醒」。默认每分钟检查本人创建的开放 MR，最新流水线成功或失败会在 DSH 内提示。首次启动跳过历史结果。DSH 关闭时不检查，两次检查之间的短暂状态可能遗漏。
 - 在会话内打开侧面板后，可询问当前对象。AI 操作会把相关项目内容发往 DSH 当前模型，使用前请确认模型符合公司数据要求。写入需逐次确认。日志和大型响应有限制，查看完整内容可使用 GitLab 原页。
 - 搜索支持 `#156`、`!328`、`group/demo!328` 和同一实例链接。账号设置可以清除本机关联和偏好。此操作保留本地仓库、DSH 会话和 GitLab 业务数据。
+
+## 从源码构建
+
+Windows、Node.js 24、Python 3.12，无需安装 npm 依赖。在仓库根目录执行：
+
+```powershell
+node build.mjs
+$env:GLW_TEST_DPAPI = '1'
+node --test --test-isolation=none
+python package.py
+```
+
+输出目录为 `dist`。自动化验证包含 Windows 文件夹选择器初始化，不代替实际弹窗选择、登录和远程写入验收。反馈问题时请注明 DSH 和插件版本，去除截图中的私有信息。

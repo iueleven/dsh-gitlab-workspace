@@ -1,5 +1,5 @@
 import {readFileSync as read,writeFileSync as write} from 'node:fs'
-const source=name=>read(`src/${name}`,'utf8')
+const source=name=>read(`src/${name}`,'utf8').replaceAll('\r\n','\n')
 const code=`window.__ModuleLoader__.load({id:'@local/dsh-gitlab-workspace',factory(require){
 const React=require('react'),h=React.createElement;
 return {inject:['slots','sessions','layout','uiWorkspace'],apply(ctx){

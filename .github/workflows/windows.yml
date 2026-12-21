@@ -1,0 +1,66 @@
+name: Windows build and release
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node build.mjs
+      - run: git diff --exit-code -- client.js
+      - run: node --test --test-isolation=none
+        env:
+          GLW_TEST_DPAPI: '1'
+      - run: python package.py
+      - name: Verify distribution and create checksum
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Version mismatch' }
+          $zip = Get-Item "dist/GitLab-Workspace-$version-Windows.zip"
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath 'dist/Package check'
+          $env:GLW_PACKAGE_ROOT = (Resolve-Path 'dist/Package check/GitLab-Workspace').Path
+          node --test --test-isolation=none test/picker-integration.test.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($zip.Name)" | Set-Content "$($zip.FullName).sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: dist/*.zip*
+          if-no-files-found: error
+  release:
+    if: github.ref_type == 'tag' && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-package
+      - name: Publish verified Windows archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check *.sha256
+          gh release create "$GITHUB_REF_NAME" *.zip *.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "GitLab Workspace $GITHUB_REF_NAME" \
+            --notes 'Windows 离线插件，含中英文说明和 MIT 许可。下载 Windows.zip 并核对 SHA-256，升级后完全退出并重启 DSH。Windows offline bundle with bilingual guides. Verify the checksum, extract and restart DSH. Interactive folder selection and live GitLab writes require manual verification.'
