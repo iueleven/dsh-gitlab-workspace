@@ -31,7 +31,7 @@ test('reject invalid branch names before git sees them',()=>{
 test('session and MR relationships survive parallel writes and are scoped to the current account',async()=>{
   const {methods:m,state}=fixture()
   await Promise.all([m['dev.link'](link),m['dev.link']({...link,sessionId:'session-b'})])
-  for(const mr of [4,5,5])await m['dev.attachMR']({...link,mr})
+  for(const mr of [4,5,5])await m['dev.attachMR']({p:link.p,branch:link.branch,mr})
   assert.equal((await m['dev.links']({p:1,mr:4})).length,2)
   const bySession=await m['dev.links']({sessionId:'session-a'})
   assert.deepEqual(bySession.map(x=>x.mr),[5,4])
@@ -96,8 +96,8 @@ test('Windows picker passes paths as data and handles cancel and startup failure
 })
 test('failed directory preflight stops before remote branch creation',async()=>{
   const responses=[[null,[{name:'main'}]],[]]
-  const pages={},calls=[],buttons=[],values=['main',false,'new-topic','main','local','D:\\repo']
-  runInNewContext(source,{pages,React:{useState:x=>[values.length?values.shift():x,()=>{}]},h:()=>null,btn:(text,click)=>buttons.push({text,click}),
+  const pages={},calls=[],buttons=[],values=[null,'',[],'main',false,'new-topic','main','local','D:\\repo']
+  runInNewContext(source,{pages,React:{useState:x=>[values.length?values.shift():x,()=>{}]},h:(tag,props)=>typeof tag==='function'?tag(props):null,btn:(text,click)=>buttons.push({text,click}),
     useLoad:()=>({data:responses.shift()}),loadView:(result,render)=>render(result.data),confirmAction:async()=>true,
     rpc:async method=>{calls.push(method);throw Error('origin mismatch')},api:async()=>calls.push('write')})
   pages.develop({route:{p:1},project:{default_branch:'main'}})
@@ -132,10 +132,23 @@ test('commit navigation preserves the filtered history and its page',()=>{
   assert.deepEqual(detail.nav[0],route)
 })
 test('development shows resume and folds secondary actions',()=>{
-  const {tree,button}=render('develop',{p:1,id:10},[{title:'需求'},[{name:'main'}]],[link],{branch:link.branch,head,status:''})
+  const {tree,button}=render('develop',{p:1,id:10},[{title:'需求'},[{name:'main'}]],[link],[],{branch:link.branch,head,status:''})
   assert.equal(button('继续会话').className,'primary')
   assert.ok(tree.some(n=>n.tag==='details'&&n.children[0].children.includes('更多')&&!n.open))
   assert.ok(button('解除关联'))
+  assert.ok(!button('创建并打开会话'))
+})
+test('rebinding updates only the original session record; scoped MR attach does not affect a sibling',async()=>{
+  const {methods:m}=fixture()
+  await m['dev.link'](link);await m['dev.link']({...link,sessionId:'session-b'})
+  await m['dev.attachMR']({...link,mr:20})
+  const [old]=await m['dev.links']({mr:20})
+  assert.equal((await m['dev.links']({mr:20})).length,1)
+  await assert.rejects(m['dev.rebind']({...old,previous:old,id:11}),/原关联/)
+  await m['dev.rebind']({...old,previous:old,branch:'fix'})
+  await assert.rejects(m['dev.rebind']({...old,previous:old}),/原关联/)
+  assert.equal((await m['dev.links']({mr:20}))[0].branch,'fix')
+  assert.equal((await m['dev.links']({sessionId:'session-b'}))[0].mr,null)
 })
 test('expanded history remembers the selected commit page, including non-first starts',()=>{
   const rows=Array.from({length:62},(_,i)=>({title:'item '+i,id:String(i)}))

@@ -28,9 +28,11 @@ test('a failed commit search does not hide other search scopes',async()=>{
   const r=await search({q:'word'},server)
   assert.deepEqual(r.items.map(x=>x.type).sort(),['branch','issue','milestone','mr','project']);assert.equal(r.errors.length,1)
 })
-test('mergeability excludes drafts, counts user-authored requests only',async()=>{
-  const {getQueue}=setup(async(path,q)=>{assert.equal(q.author_id,9);return [{draft:true,merge_status:'can_be_merged'},{detailed_merge_status:'mergeable'},{merge_status:'cannot_be_merged'}]})
-  assert.equal((await getQueue('ready',{id:9},{})).items.length,1)
+test('merge queue includes followed team requests and excludes drafts, duplicates and unknowns',async()=>{
+  const pages=setup(async(path,q)=>path==='/projects/31'?{id:31}:path==='/merge_requests'?[{project_id:31,iid:1,draft:true}]:[{iid:2},{iid:3}])
+  pages.loadDecision=async mr=>({mr,key:mr.draft?'author':mr.iid===2?'mine':'unknown'})
+  const result=await pages.getQueue('ready',{id:9},{follow:[31]})
+  assert.deepEqual(result.items.map(x=>x.iid),[2]);assert.equal(result.unknown,1)
 })
 test('project MR lookup batches unknown refs and preserves pipeline navigation and summaries',async()=>{
   const calls=[],routes=[]

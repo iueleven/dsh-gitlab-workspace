@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import https from 'node:https'
 import tls from 'node:tls'
 import { randomBytes, createHash } from 'node:crypto'
@@ -23,6 +24,14 @@ const DEFAULT_SERVER = 'http://127.0.0.1:80'
 const KEY = 'gitlab-workspace/account'
 const REDIRECT = 'http://127.0.0.1:49527/oauth/callback'
 const expired = '登录已失效，请重新授权 GitLab。'
+const authExpired = () => Object.assign(new Error(`GLW_AUTH_EXPIRED: ${expired}`),{status:401,code:'GLW_AUTH_EXPIRED'})
+const changed = () => Object.assign(new Error('GLW_ACCOUNT_CHANGED: 登录账号已切换，请重新核对操作对象。'),{code:'GLW_ACCOUNT_CHANGED'})
+const readOnly = a => a?.scope==='read_api'
+function grantedScope(scopes,fallback) {
+  if (fallback==='read_api') return fallback
+  const list=Array.isArray(scopes)?scopes:typeof scopes==='string'?scopes.trim().split(/\s+/):[]
+  return list.length && list[0] ? list.includes('api')?'api':'read_api' : fallback
+}
 const nonce = () => randomBytes(32).toString('base64url')
 
 // Only the ciphertext leaves the current Windows account. No secrets in argv or shell text.
@@ -65,6 +74,7 @@ function checkPath(path, method) {
     /^\/(?:user|version|projects|groups|events|issues|merge_requests|todos|search|users|namespaces)$/,
     /^\/users\/\d+(?:\/(?:events|projects))?$/, /^\/groups\/[^/]+(?:\/(?:projects|members(?:\/all)?|milestones|labels|issues|merge_requests|subgroups))?$/,
     /^\/p(?:\/(?:events|issues|merge_requests|milestones|labels|boards|members(?:\/all)?|users|search|pipelines|jobs|releases|protected_branches|languages|environments|deployments|forks))?$/,
+    /^\/p\/members(?:\/all)?\/\d+$/, /^\/p\/protected_branches\/[^/]+$/,
     /^\/p\/boards\/\d+(?:\/lists)?$/, /^\/p\/milestones\/\d+(?:\/(?:issues|merge_requests|participants))?$/,
     /^\/p\/(?:issues|merge_requests)\/\d+(?:\/(?:notes|discussions|links|related_merge_requests|closed_by|closes_issues|resource_label_events|resource_state_events|commits|changes|diffs|versions|pipelines|approvals|approval_state|participants|time_stats|award_emoji|related_issues|merge_ref|reviewers)(?:\/[^/]+)?)?$/,
     /^\/p\/repository\/(?:tree|compare|contributors|branches|tags|commits|files|blobs)(?:\/[^/]+(?:\/(?:raw|diff|refs|statuses|merge_requests|comments|signature))?)?$/,
@@ -129,11 +139,12 @@ function request(account, path, method, query = {}, body, oauth = false) {
 async function exchange(a, params) {
   const data = await request(a,'/oauth/token','POST',{}, {client_id:a.clientId,redirect_uri:REDIRECT,...params},true)
   if (!data?.access_token) throw new Error('GitLab 未返回 OAuth 访问令牌。')
-  return {...a,token:data.access_token, refresh:data.refresh_token || a.refresh, expires:data.expires_in ? Date.now()+Number(data.expires_in)*1000 : 0}
+  return {...a,scope:grantedScope(data.scope,a.scope),token:data.access_token, refresh:data.refresh_token || a.refresh, expires:data.expires_in ? Date.now()+Number(data.expires_in)*1000 : 0}
 }
 
 export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
   const store = ctx.get('credentials')
+  const sessions = new AsyncLocalStorage()
   const canRemember = !!store && process.platform === 'win32'
   let current, pending, loading, failure, disposed = false, serial = Promise.resolve()
   const exclusive = fn => {
@@ -152,11 +163,32 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
   })()
   function snapshot() {
     const a = current
-    return {server:a?.server || DEFAULT_SERVER,user:a?.user || null,connected:!!a?.user,remembered:!!a?.remember,canRemember,clientId:a?.clientId || '',apps,scope:a?.scope,customCA:!!a?.ca,error:failure}
+    return {server:a?.server || DEFAULT_SERVER,user:a?.user || null,connected:!!a?.user,remembered:!!a?.remember,canRemember,clientId:a?.clientId || '',apps,scope:a?.scope,customCA:!!a?.ca,error:failure,
+      sessionId:a?.id??null,expired:!!a?.invalid,readOnly:readOnly(a)}
+  }
+  function sameSession(id) {
+    for (const expected of [id,sessions.getStore()]) {
+      if (disposed || (expected!==undefined && expected!==(current?.id??null))) throw changed()
+    }
+  }
+  async function withSession(id,fn) {
+    await load()
+    sameSession(id)
+    if (current?.invalid) throw authExpired()
+    const pinned=current?.id??null
+    return sessions.run(pinned,async()=>{
+      try { return await fn() }
+      finally { sameSession(pinned); if (current?.invalid) throw authExpired() }
+    })
+  }
+  function active(id) {
+    sameSession(id)
+    if (!current || current.invalid) throw authExpired()
+    return current
   }
   async function refresh(a) {
     return exclusive(async()=>{
-      if (current?.id !== a.id || current.invalid || disposed) throw new Error(expired)
+      active(a.id)
       if (current !== a) return current
       const rotate = b => exchange(b,{grant_type:'refresh_token',refresh_token:b.refresh})
       let next
@@ -170,28 +202,39 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
           return seal(next)
         })
         else next = await rotate(a)
+        active(a.id)
         current = next
         return next
       } catch(e) {
         if (![400,401,403].includes(e.status)) throw e
         current = {...a,user:null,invalid:true}; failure = expired
-        throw new Error(expired)
+        throw authExpired()
       }
     })
   }
-  async function api(path,query={},method='GET',body) {
+  async function api(path,query={},method='GET',body,sessionId=current?.id) {
     checkPath(path,method)
     await load()
-    let a = current
-    if (disposed || !a || a.invalid) throw new Error(expired)
+    let a = active(sessionId)
     if (a.expires && a.expires < Date.now()+60000) a = await refresh(a)
-    try { return await request(a,path,method,query,body) }
+    const send = async account => {
+      const grant=active(account.id)
+      if (method!=='GET' && readOnly(grant)) throw Object.assign(new Error('当前授权只读。写入需要 api 范围和相应项目权限。'),{status:403})
+      try { return await request(grant,path,method,query,body) }
+      finally { active(account.id) }
+    }
+    try { return await send(a) }
     catch(e) {
-      if (e.status !== 401) throw e
+      if (e.status !== 401 || e.code) throw e
+      // Never resend a mutation, even if a new OAuth token could be obtained.
+      if (method!=='GET') {
+        if (current===a) { current={...a,user:null,invalid:true}; failure=expired; throw authExpired() }
+        throw new Error('授权已更新，未重发写入。请先核对远端结果。')
+      }
       const next = await refresh(a)
-      try { return await request(next,path,method,query,body) }
+      try { return await send(next) }
       catch(err) {
-        if (err.status===401 && current===next) { current = {...next,user:null,invalid:true}; failure = expired }
+        if (err.status===401 && current===next) { current = {...next,user:null,invalid:true}; failure = expired; throw authExpired() }
         throw err
       }
     }
@@ -201,20 +244,31 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
     const {id,username,name,avatar_url,web_url} = u
     return {id,username,name,avatar_url,web_url}
   }
+  async function patScope(a) {
+    // Older GitLab versions lack this endpoint. Never expose token metadata via RPC.
+    if (readOnly(a)) return a.scope
+    const info=await request(a,'/personal_access_tokens/self','GET').catch(()=>null)
+    return grantedScope(info?.scopes,a.scope)
+  }
   async function status({verify=false}={}) {
     await load()
+    sameSession()
     const a = current
     if (a && !a.invalid && (verify || !a.user)) {
       try {
-        const user = userInfo(await api('/user'))
+        const user = userInfo(await api('/user',{},'GET',undefined,a.id))
+        // Remembered grants from releases before PAT scope detection have no scope field.
+        if (!a.clientId && !a.user && !a.scope) a.scope=await patScope(a)
         if (a.id===current?.id && !current.invalid) { current.user=user; failure=undefined }
-      } catch(e) { if (a.id===current?.id) failure=e.message }
+      } catch(e) { if (a.id===current?.id) failure=current.invalid?expired:e.message }
     }
+    sameSession()
     return snapshot()
   }
   async function login(a) {
     await load()
     const user = userInfo(await request(a,'/user','GET'))
+    if (!a.clientId) a.scope=await patScope(a)
     if (disposed) throw new Error(expired)
     a.id=nonce()
     if (a.remember) {
@@ -231,6 +285,7 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
     pending=undefined
   }
   async function authorize(args) {
+    await load(); sameSession(args.authSessionId)
     const config=connection(args)
     const account = {...config,clientId:args.clientId?.trim()||apps[config.server]||'',scope:args.scope==='read_api'?'read_api':'api'}
     if (!/^[a-zA-Z0-9_.-]{4,256}$/.test(account.clientId)) throw new Error('请输入 GitLab OAuth 应用 ID。')
@@ -261,7 +316,7 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
     return {state,url,opened:args.browser===true&&await launch(url)}
   }
   const methods = {
-    api:({path,query,method,body})=>api(path,query,method,body),
+    api:({path,query,method,body,sessionId,authSessionId})=>api(path,query,method,body,authSessionId===undefined?sessionId:authSessionId),
     'auth.status':status,
     'auth.tokenPage':async args=>{
       const {server}=connection(args)
@@ -269,10 +324,11 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
       return {url,opened:await launch(url)}
     },
     'auth.login':args=>exclusive(async()=>{
+      await load(); sameSession(args.authSessionId)
       stop()
       const token=args.token?.trim()
       if (!/^[!-~]{1,4096}$/.test(token)) throw new Error('请输入有效的个人访问令牌。')
-      return login({...connection(args),token})
+      return login({...connection(args),token,scope:args.scope==='read_api'?'read_api':undefined})
     }),
     'auth.oauth':args=>exclusive(()=>authorize(args)),
     'auth.poll':({state})=>exclusive(async()=>{
@@ -284,11 +340,12 @@ export function createAuth(ctx,launch=openBrowser,apps=publicApps()) {
       return login(await exchange(flow.account,{grant_type:'authorization_code',code:flow.code,code_verifier:flow.verifier}))
     }),
     'auth.cancel':({state})=>exclusive(()=>{if (pending?.state===state) stop(); return true}),
-    'auth.logout':()=>exclusive(async()=>{
-      stop(); await load(); current=undefined; failure=undefined
+    'auth.logout':({authSessionId}={})=>exclusive(async()=>{
+      await load(); sameSession(authSessionId)
+      stop(); current=undefined; failure=undefined
       if (store) try { await store.deleteRecord(KEY) } catch { failure='清除本地凭据失败，请重试。'; throw new Error(failure) }
       return snapshot()
     })
   }
-  return {methods,api,status,dispose(){disposed=true;stop();current=undefined}}
+  return {methods,api,status,withSession,dispose(){disposed=true;stop();current=undefined}}
 }

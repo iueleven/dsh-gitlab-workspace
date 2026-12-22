@@ -8,3 +8,7 @@
 .glw .gl-report-preview li{padding:6px 0;border-bottom:1px solid var(--line)}
 .glw .gl-report-preview .row{gap:8px;flex-wrap:wrap}
 .glw .gl-report-preview .row:first-child button{margin-inline-start:auto}
+.glw .gl-report-preview li button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start}
+.glw .gl-report-preview li span{min-width:0;max-width:100%}
+.glw .gl-report-preview>div{min-width:0}
+@media(pointer:coarse){.glw .gl-reports button{min-height:44px}}

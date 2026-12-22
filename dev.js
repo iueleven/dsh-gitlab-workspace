@@ -134,6 +134,7 @@ export function createDev(ctx,auth,execute=git,lookup=execute===git?run:async()=
       const data=(await unit.loadAll()).tables.links?.[id]??[]
       if(!fn) return data
       const next=unique(fn(data))
+      check(await account()===id,'登录状态已变化，请刷新后重试')
       await unit.putRecord('links',id,next)
       return next
     })
@@ -211,6 +212,22 @@ export function createDev(ctx,auth,execute=git,lookup=execute===git?run:async()=
     const workspace=await ctx.get('workspaceRegistry').create(path)
     return {path,workspaceId:workspace.id}
   }
+  async function bind(a,previous) {
+    check(typeof a.sessionId==='string'&&a.sessionId,'请选择会话')
+    const link={p:number(a.p),id:a.id?number(a.id):null,branch:branchName(a.branch),base:branchName(a.base),sessionId:a.sessionId,path:a.path?await repo(a):'',mr:a.mr?number(a.mr):null,updatedAt:new Date().toISOString()}
+    if(link.path) {
+      const workspace=await ctx.get('workspaceRegistry').resolveByPath(link.path)
+      check(workspace?.sessionIds.includes(link.sessionId),'此会话不属于所选仓库，请创建新会话')
+    }
+    await records(rows=>{
+      if(!previous)return [link,...rows.filter(r=>key(r)!==key(link))]
+      const old=rows.find(r=>key(r)===key(previous))
+      check(old&&old.p===link.p&&old.id===link.id&&old.mr===link.mr&&old.path===previous.path&&old.updatedAt===previous.updatedAt,'原关联发生变化，请刷新后核对')
+      check(!rows.some(r=>r!==old&&key(r)===key(link)),'已有关联，请核对原记录')
+      return [link,...rows.filter(r=>r!==old)]
+    })
+    return link
+  }
   let picking=false
   const methods={
     'dev.pickFolder':async({initial})=>{
@@ -223,20 +240,13 @@ export function createDev(ctx,auth,execute=git,lookup=execute===git?run:async()=
     'dev.clear':async()=>{await records(()=>[]); return true},
     'dev.preflight':preflight,
     'dev.checkout':checkout,
-    'dev.link':async a=>{
-      check(typeof a.sessionId==='string'&&a.sessionId,'请选择会话')
-      const link={p:number(a.p),id:a.id?number(a.id):null,branch:branchName(a.branch),base:branchName(a.base),sessionId:a.sessionId,path:a.path?await repo(a):'',mr:a.mr?number(a.mr):null}
-      if(link.path) {
-        const workspace=await ctx.get('workspaceRegistry').resolveByPath(link.path)
-        check(workspace?.sessionIds.includes(link.sessionId),'此会话不属于所选仓库，请创建新会话')
-      }
-      await records(rows=>[link,...rows.filter(r=>key(r)!==key(link))])
-      return link
-    },
+    'dev.link':a=>bind(a),
+    'dev.rebind':a=>{check(a.previous,'请选择原关联');return bind(a,a.previous)},
     'dev.unlink':async a=>{await records(rows=>rows.filter(row=>key(row)!==key(a))); return true},
     'dev.attachMR':async a=>{
       const p=number(a.p),branch=branchName(a.branch),mr=number(a.mr)
-      await records(rows=>[...rows.filter(r=>r.p===p&&r.branch===branch).map(r=>({...r,mr})),...rows.filter(r=>r.p!==p||r.branch!==branch||r.mr)])
+      const match=r=>r.p===p&&r.branch===branch&&(a.id==null||r.id===number(a.id))&&(a.sessionId==null||a.sessionId===r.sessionId)
+      await records(rows=>[...rows.filter(match).map(r=>({...r,mr,updatedAt:new Date().toISOString()})),...rows.filter(r=>!match(r)||r.mr)])
       return true
     },
     'dev.status':async a=>status(await repo(a)),

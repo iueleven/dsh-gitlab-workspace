@@ -1,17 +1,33 @@
 .glw .gl-content.gl-page-boards{max-width:none;width:100%;min-width:0}
-.glw .is-toolbar{gap:6px}
+.glw .is-workspace,.glw .is-workspace .stack:has(>.is-focus){gap:10px}
+.glw .is-board-head{gap:12px}
+.glw .gl-page-boards .is-board-head h1{margin:0;font-size:22px}
+.glw .is-board-head select{max-width:min(100%,240px);font-weight:600}
+.glw .is-board-actions{margin-inline-start:auto}
+.glw .is-toolbar{gap:8px}
+.glw .is-toolbar .gl-label-filter{max-width:100%}
+.glw .is-toolbar .gl-label-filter:has(.gl-label-panel){flex-basis:100%}
+.glw .is-board-search{display:flex;align-items:center;flex:0 1 320px;min-width:0;background:var(--sheet);border:1px solid var(--line);border-radius:8px}
+.glw .is-board-search:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.glw .is-board-search input[type=search]{min-width:0;flex:1;background:none;border:none;outline:none;font-size:13px}
+.glw .is-board-search button[type=submit]{display:grid;place-items:center;flex:none;background:none;border:0;color:var(--muted)}
 .glw .is-dimensions{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;padding:3px;border-radius:10px;background:var(--sheet)}
 .glw .is-dimensions button{background:transparent;color:var(--muted);padding-inline:8px;flex:auto}
 .glw .is-dimensions button[aria-pressed=true]{background:var(--bg);color:var(--blue);font-weight:600}
 @container gl (max-width:520px){.glw .is-dimensions{width:100%}.glw .is-dimensions button{padding-inline:4px}}
-.glw .is-toolbar select{max-width:min(100%,280px);font-weight:600}
-.glw .is-toolbar button,.glw .is-toolbar select,.glw .is-settings button{font-size:13px;padding:6px 10px;min-height:32px}
-.glw .is-toolbar button:last-child{margin-inline-start:auto}
+.glw .is-toolbar>button,.glw .is-settings button{font-size:13px;padding:6px 10px;min-height:32px}
 .glw button.is-subtle,.glw button.is-more{color:var(--muted);background:transparent}
 .glw .is-settings{display:flex;flex-wrap:wrap;align-items:end;gap:14px;padding:14px;background:var(--sheet);border-radius:12px}
 .glw .is-settings .row,.glw .is-editor>.row{align-items:end}
-.glw .is-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(255px,90%),1fr);gap:14px;overflow-x:auto;max-width:100%;min-width:0;padding-bottom:12px;scroll-snap-type:x proximity;scrollbar-color:var(--line) transparent}
-.glw .is-column{display:flex;flex-direction:column;min-width:0;min-height:180px;gap:8px;scroll-snap-align:start;padding:10px;background:var(--sheet);border-radius:16px;overflow-wrap:anywhere}
+.glw .is-board{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;min-width:0;padding-bottom:12px}
+.glw .is-column{display:flex;flex-direction:column;flex:1 1 270px;min-width:0;background:var(--sheet);overflow-wrap:anywhere}
+.glw .is-board:has(.is-cards)>.is-column:is(.is-vacant,.is-collapsed){flex:0 1 220px}
+.glw .is-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px;min-width:0}
+.glw .is-column.is-vacant>.muted{border:1px dashed var(--line);border-radius:8px}
+.glw .is-column.is-vacant.is-over>.muted{color:var(--accent);border-color:currentColor}
+.glw .is-column.is-vacant.is-over>.muted{font-size:0}
+.glw .is-column.is-vacant.is-over>.muted::after{content:'松开以预览移动';font-size:13px}
+.glw .is-cards:has(.is-quick){align-items:start}
 .glw .is-column.is-over{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 9%,var(--bg))}
 .glw .is-column>.muted{text-align:center;padding:24px 0}
 .glw .is-column-head,.glw .is-card-top,.glw .is-meta,.glw .is-faces{display:flex;align-items:center;gap:8px;min-width:0}
@@ -21,8 +37,7 @@
 .glw .is-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent)}
 .glw .is-dot.is-open{background:light-dark(#168353,#62d99f)}
 .glw .is-dot.is-closed{background:var(--muted)}
-.glw .is-card{background:var(--bg);border-radius:12px;padding:12px 14px;min-width:0;cursor:grab}
-.glw .is-card[draggable=false]{cursor:auto}
+.glw .is-card{background:var(--bg);min-width:0}
 .glw .is-card:hover,.glw .is-card:focus-within{outline:1px solid var(--line)}
 .glw button.is-title{background:transparent;flex:1;min-width:0;padding:1px 0;border:0;font-size:15px;line-height:1.48;text-align:start;font-weight:600;white-space:normal;overflow-wrap:anywhere;color:var(--text)}
 .glw button.is-title:hover{color:var(--accent);background:transparent}
@@ -76,8 +91,7 @@
 .glw .is-progress{display:grid;grid-template-columns:minmax(105px,auto) 1fr 48px;gap:12px;align-items:center;font-variant-numeric:tabular-nums}
 .glw .is-progress progress{width:100%;height:8px;accent-color:var(--accent)}
 @container gl (max-width:600px){
-  .glw .is-toolbar button:last-child{margin-inline-start:0}
-  .glw .is-board{gap:10px;grid-auto-columns:minmax(min(226px,90%),1fr)}
+  .glw .is-board{gap:10px}
   .glw .is-card{padding:10px}.glw .is-card-top{gap:5px}
   .glw .is-editor>.row>label.stack{flex-basis:100%}
   .glw .is-release button.is-title{flex-basis:100%}
@@ -87,18 +101,41 @@
 .glw .is-focus button{display:inline-flex;align-items:center;gap:7px;background:transparent;color:var(--muted);border-radius:8px}
 .glw .is-focus button[aria-pressed=true]{background:var(--sheet);color:var(--text);font-weight:650}
 .glw .is-focus button span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
-.glw .is-board{grid-auto-columns:minmax(min(296px,88%),1fr);gap:12px;align-items:stretch}
+.glw .is-focus button.is-mode{margin-inline-start:auto;font-size:13px}
 .glw .is-board .is-column{padding:0 10px 12px;gap:10px;border-radius:12px}
 .glw .is-board .is-column-head{padding:10px 4px 0;min-height:42px}
-.glw .is-board .is-card{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;border-radius:8px;border:1px solid var(--line);padding:10px 12px 12px}
+.glw .is-board .is-card{display:flex;flex-direction:column;gap:6px;border-radius:8px;border:1px solid var(--line);padding:8px 12px 10px}
 .glw .is-board .is-card-top{flex-wrap:wrap;gap:5px;font-size:12px}
 .glw .is-card-top button.is-more{margin-left:auto}
-.glw .is-card button.is-board-title{display:block;width:100%;text-align:left;padding:0;min-height:0;font-size:15px;line-height:1.45;font-weight:600;background:transparent;color:var(--text);white-space:normal;overflow-wrap:anywhere}
+.glw .is-card button.is-board-title{display:block;flex:none;width:100%;text-align:left;padding:0;min-height:0;font-size:15px;line-height:1.45;font-weight:600;background:transparent;color:var(--text);white-space:normal;overflow-wrap:anywhere}
 .glw .is-card button.is-board-title:hover{color:var(--accent)}
 .glw .is-excerpt{color:var(--muted);font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .glw .is-board .is-meta{margin:0;gap:4px 7px;flex-wrap:wrap}
 .glw .is-owner,.glw .is-task-progress{display:flex;align-items:center;gap:7px;min-width:0}
-.glw .is-owner{border-top:1px solid var(--line);padding-top:8px;margin-top:2px;flex-wrap:wrap}
+.glw .is-owner{border-top:1px solid var(--line);padding-top:8px;margin-top:auto;flex-wrap:wrap}
 .glw .is-owner .muted,.glw .is-card-top .muted{font-size:12px}
 .glw .is-task-progress progress{min-width:0;flex:1}
-@container gl (max-width:620px){.glw .is-board{grid-auto-columns:minmax(min(270px,90%),1fr)}.glw .is-focus button{padding-inline:7px}}
+@container gl (max-width:860px){
+ .glw .is-board-head{gap:8px}
+ .glw .is-board-head .is-dimensions{width:auto;flex:1 1 265px}
+ .glw .is-board-search{flex:1 1 200px}
+}
+@container gl (max-width:619px){
+ .glw .is-board{flex-direction:column;align-items:stretch}
+ .glw .is-board>.is-column,.glw .is-board:has(.is-cards)>.is-column:is(.is-vacant,.is-collapsed){flex:none}
+ .glw .is-focus button,.glw .is-toolbar>button{padding-inline:6px}
+ .glw .is-board-search{flex-basis:100%}
+ .glw .gl-page-boards .is-board-head h1{font-size:19px}
+ .glw .is-board-head select{flex:1;min-width:96px;max-width:100%}
+ .glw .is-board-actions{width:100%;justify-content:space-between}
+}
+.glw .is-fold[aria-expanded=true] svg{transform:rotate(90deg)}
+.glw .is-grip:active{cursor:grabbing}
+.glw .is-card:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.glw .is-card .is-grip{cursor:grab;font-size:17px;user-select:none;color:var(--muted);padding-inline:3px}
+.glw .is-board .is-dragging{opacity:.4;border-style:dashed}
+.glw .is-column.is-over .is-column-head{box-shadow:inset 0 -2px var(--accent)}
+.glw .is-board button.is-fold{min-width:26px;padding-inline:4px;font-size:16px;background:transparent}
+.glw .is-board button.is-fold:first-child{margin:0}
+.glw .is-board .is-column:has(.is-fold[aria-expanded=false]){min-height:0;align-self:start}
+@media (prefers-reduced-motion:reduce){.glw *{scroll-behavior:auto!important;transition-duration:0ms!important;animation-duration:0ms!important}}

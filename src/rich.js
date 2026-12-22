@@ -174,7 +174,7 @@ function MrIssuePicker({p,value,insert}){
   }
   return h('section',{className:'gl-mr-issues','aria-label':'插入 Issue 引用'},
     h('div',{role:'group','aria-label':'引用方式',className:'row'},Object.entries(mrIssueModes).map(([key,[name]])=>h('button',{type:'button',key,'aria-pressed':mode===key,onClick:()=>choose(key)},name))),
-    h('small',null,'只修改描述。合入默认分支时，GitLab 默认会用 Closes、Resolves 或 Fixes 自动关单，具体以项目设置为准。选择“解决”会保留开放。'),
+    h('small',null,'只修改描述。「关联」和「解决」不生成关单指令。Closes、Resolves 或 Fixes 可能触发关单，实际结果取决于 GitLab 规则、目标分支及提交消息。'),
     h('div',{className:'row'},h('input',{type:'search',value:typed,'aria-label':'搜索项目 Issue 或输入编号',placeholder:'搜标题，或输入 #12、#34',onChange:e=>type(e.target.value),onKeyDown:e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();find(typed.trim())}}}),
       h('button',{type:'button',onClick:()=>find(typed.trim())},'搜索')),
     loadView(result,items=>h('div',{className:'gl-mr-options'},items.length?items.map(x=>h('label',{key:x.iid},h('input',{type:'checkbox',checked:ids.includes(x.iid),onChange:()=>toggle(x.iid)}),h('small',null,'#'+x.iid),x.title,x.state==='closed'&&h('small',null,'已关闭'))):h('small',null,'没有匹配项，可直接输入编号。'))),

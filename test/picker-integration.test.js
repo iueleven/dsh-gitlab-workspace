@@ -21,7 +21,7 @@ test('distribution registers picker and preflight through the actual host entry 
     assert.equal(status,200);return body.value
   }
   assert.equal(await request({}),version)
-  assert.deepEqual(await request({capabilities:true}),{version,folderPicker:true,preflight:true})
+  assert.deepEqual(await request({capabilities:true}),{version,folderPicker:true,preflight:true,rebind:true,identity:true})
   const client=readFileSync(resolve(root,'client.js'),'utf8')
   assert.ok(client.includes(`v==='${version}'`)&&client.includes("rpc('dev.pickFolder'"))
 })

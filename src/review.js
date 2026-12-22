@@ -19,6 +19,7 @@ const status=s=>badge(statuses[s]||s||'未知',['success','mergeable','merged'].
 const draft=m=>m.draft??m.work_in_progress??/^(draft|wip):/i.test(m.title)
 const cleanTitle=t=>t.replace(/^(?:\[draft\]|\(draft\)|draft:|wip:|\[wip\]|\(wip\))\s*/i,'').trim()
 const ci=m=>m.head_pipeline||m.pipeline
+const readOnly=()=>typeof readOnlyAccount!=='undefined'&&readOnlyAccount
 const filters={opened:'进行中',all:'全部',mine:'我创建的',review:'待我审查',draft:'草稿',approval:'等待审批',running:'CI 运行中',failed:'CI 失败',conflict:'有冲突',mergeable:'可合并',merged:'已合并',author:'等待作者',stale:'7 天未更新'}
 function matches(m,f){
  const s=m.detailed_merge_status
@@ -76,38 +77,103 @@ function MemberPicker({label,options,ids,change}){
   box('options',available.length?available.slice(0,40).map(x=>h('button',{type:'button',key:x.id,onClick:()=>{change([...ids,x.id]);type('')}},avatar(x,22),x.name,muted('@'+x.username))):muted('暂无可选成员。'),available.length>40&&muted('输入姓名查找更多成员。'))),
   options.filter(x=>ids.includes(x.id)).map(x=>h('button',{key:x.id,type:'button',title:'移除'+x.name,'aria-label':`从${label}移除 ${x.name}`,onClick:()=>change(ids.filter(id=>id!==x.id))},avatar(x,20),x.name,h('svg',{width:14,height:14,viewBox:'0 0 16 16',stroke:'currentColor','aria-hidden':true},h('path',{d:'M4 4l8 8M12 4l-8 8'})))))
 }
-function Edit({m={},project,route:{p},go,cancel,done}){
+// Text describes intent, not GitLab's closing rules. Never create a binding from it.
+function issueIntents(text,project){
+ const refs=new Map()
+ for(const line of text.split('\n')){
+  let end=0,closing=false
+  for(const match of line.matchAll(/(?:https?:\/\/[^\s/]+\/([\w.\-\/]+?)\/(?:-\/)?issues\/|(?:([\w.-]+(?:\/[\w.-]+)+))?#)([1-9]\d*)\b/gi)){
+   const [raw,url,path,num]=match,pre=line.slice(end,match.index)
+   if(!end&&pre.match(/[\w/]$/)&&!path&&!url&&!/\b(?:closes|fixes|resolves)$/i.test(pre))continue
+   closing=/\b(?:clos(?:e[sd]?|ing)|fix(?:e[sd]|ing)?|resolv(?:e[sd]?|ing)|implement(?:s|ed|ing)?)\s*:?\s*(?:issues?\s*)?$/i.test(pre)||(closing&&/^[\s,、&]*(?:and\s+)?$/i.test(pre))
+   end=match.index+raw.length
+   const other=url||path,key=other&&other!==project.path_with_namespace?other:'',name=`${key}#${num}`
+   const item=refs.get(name)||{name,iid:Number(num),other:key}
+   item[closing?'close':'link']=true;refs.set(name,item)
+  }
+ }
+ return [...refs.values()]
+}
+function intentText(refs){
+ return refs.map(x=>`${x.name} · ${x.close?(x.link?'引用与关单指令并存，请核对':'合并后尝试关闭（正文指令）'):'仅引用'}`).join('\n')||'未识别到 Issue 引用'
+}
+function toggleIntent(text,id,close){
+ const line=close?`Closes #${id}`:`#${id}`
+ const standalone=new RegExp(`^(?:(?:Refs|Closes) )?#${id}[ \\t]*$`,'im')
+ return standalone.test(text)?text.replace(standalone,line):[text,line].filter(Boolean).join('\n\n')
+}
+async function existingMR(p,v){
+ const query={scope:'all',state:'opened',source_branch:v.source_branch,target_branch:v.target_branch}
+ const rows=await all(`/projects/${p}/merge_requests`,query)
+ if(rows.some(x=>!x.iid||!x.state||!x.source_branch||!x.target_branch||!x.source_project_id||!(x.target_project_id||x.project_id)))throw Error('GitLab 未返回完整的分支和项目，无法排除重复 MR')
+ return rows.filter(x=>x.state==='opened'&&x.source_branch===query.source_branch&&x.target_branch===query.target_branch&&String(x.target_project_id??x.project_id)===String(p)&&String(x.source_project_id)===String(p))
+}
+async function otherMRs(p,id,exclude){
+ const rows=await all(`/projects/${p}/issues/${id}/related_merge_requests`)
+ return rows.filter(x=>x.state==='opened'&&`${x.project_id||p}:${x.iid}`!==exclude).map(x=>(x.references?.full||`项目 ${x.project_id||p} !${x.iid}`)+' '+x.title).sort().join('、')||'无'
+}
+function Edit({m={},project,route:{p,issueId,sessionId},go,cancel,done}){
  const base=`/projects/${p}`,editing=!!m.iid
- const [v,set]=useState({title:cleanTitle(m.title||''),source_branch:m.source_branch||'',target_branch:m.target_branch||project.default_branch||'',description:m.description||'',labels:(m.labels||[]).join(', '),assignee_ids:(m.assignees||[]).map(x=>x.id),reviewer_ids:(m.reviewers||[]).map(x=>x.id),milestone_id:m.milestone?.id||'',draft:draft(m),...(!editing?{remove_source_branch:false}:{})})
- const change=k=>val=>set(old=>({...old,[k]:val}))
+ const [v,set]=useState({title:cleanTitle(m.title||''),source_branch:m.source_branch||'',target_branch:m.target_branch||project.default_branch||'',description:m.description||(!editing&&issueId?`#${issueId}`:''),labels:(m.labels||[]).join(', '),assignee_ids:(m.assignees||[]).map(x=>x.id),reviewer_ids:(m.reviewers||[]).map(x=>x.id),milestone_id:m.milestone?.id||'',draft:draft(m),...(!editing?{remove_source_branch:false}:{})})
+ const [notice,report]=useState(null),[busy,lock]=useState(false)
+ const change=k=>val=>{if(k.endsWith('_branch'))report(null);set(old=>({...old,[k]:val}))}
+ const refs=issueIntents(v.description,project),bound=refs.find(x=>!x.other&&String(x.iid)===String(issueId))
+ const attach=!editing&&sessionId&&issueId&&m.source_branch===v.source_branch&&bound
  const branches=useLoad(()=>all(base+'/repository/branches'),[p]),members=useLoad(()=>all(base+'/members/all'),[p]),milestones=useLoad(()=>all(base+'/milestones',{state:'active'}),[p])
  const options=[...new Map([...(members.data||[]),...(m.assignees||[]),...(m.reviewers||[])].map(x=>[x.id,x])).values()]
  const people=(label,k)=>h(MemberPicker,{label,options,ids:v[k],change:change(k)})
+ async function checkExisting(after=false){
+  const found=await existingMR(p,v)
+  if(found.length){report({message:'已有相同源分支和目标分支的开放 MR，未重复创建。',found});return true}
+  report(after?{message:'创建结果待核对，尚未查到开放 MR。请先核对 GitLab 原记录，再重试。'}:null);return false
+ }
  async function save(){
+  if(busy||readOnly())return
+  lock(true)
+  try{
+   if(!editing&&await checkExisting())return
+   await submit()
+  }catch(err){report({message:`${editing?'更新失败':'核对失败，草稿已保留'}：${err.message}`})}finally{lock(false)}
+ }
+ async function submit(){
   const {draft:asDraft,...body}=v
   body.title=(asDraft?'Draft: ':'')+cleanTitle(v.title)
   if(editing)delete body.source_branch
   for(const key of ['assignee_ids','reviewer_ids'])if(!body[key].length){if(editing)body[key]=[0];else delete body[key]}
   if(!body.milestone_id&&!editing)delete body.milestone_id
   else body.milestone_id=Number(body.milestone_id)
-  if(!await confirmAction(`${editing?'更新':'创建'}合并请求「${body.title}」？\n${v.source_branch} → ${v.target_branch}${editing?"":body.remove_source_branch?"\n合并后删除源分支":"\n合并后保留源分支"}`))return
-  const result=await api(base+'/merge_requests'+(editing?'/'+m.iid:''),{},editing?'PUT':'POST',body)
+  const related=[]
+  for(const ref of refs){
+   const other=ref.other?'跨项目，请核对原记录':await otherMRs(p,ref.iid,`${p}:${m.iid}`).catch(()=>'读取失败，请核对原记录')
+   related.push(`${ref.name} 其他开放 MR：${other}`)
+  }
+  const reviewers=v.reviewer_ids.map(id=>options.find(x=>x.id===id)?.name||`用户 ${id}`).join('、')||'未指定'
+  const detail=[`${project.path_with_namespace||p} · ${body.title}`,`${v.source_branch} → ${v.target_branch}`,`审查人：${reviewers}`,intentText(refs),...related,
+   '关单还取决于提交消息、目标分支和 GitLab 设置。',(editing?m.should_remove_source_branch||m.force_remove_source_branch:body.remove_source_branch)?'合并后删除源分支':'合并后保留源分支',attach&&`关联 #${issueId} 的开发会话 ${sessionId}`]
+  if(!await confirmAction(editing?`更新 !${m.iid}？`:'创建合并请求？',detail.filter(Boolean).join('\n'),editing?'确认更新':'确认创建'))return
+  if(!editing&&await checkExisting())return
+  let result
+  try{result=await api(base+'/merge_requests'+(editing?'/'+m.iid:''),{},editing?'PUT':'POST',body);if(!editing&&!result?.iid)throw Error('未返回 MR 编号')}
+  catch(err){if(editing)throw err;report({message:'创建结果待核对，正在读取开放 MR…'});if(!await checkExisting(true))report({message:`${err.message}。尚未查到开放 MR，请先核对 GitLab 原记录。`});return}
   if(editing)return done()
-  try{await rpc('dev.attachMR',{p,branch:result.source_branch,mr:result.iid})}catch{notify('合并请求已创建，未能关联本地会话。')}
+  if(attach)try{await rpc('dev.attachMR',{p,id:issueId,sessionId,branch:result.source_branch,mr:result.iid})}catch{notify('合并请求已创建，未能关联本地会话。')}
   go('mr',{p,id:result.iid})
  }
  const sameBranch=v.source_branch&&v.source_branch===v.target_branch&&(!editing||m.source_project_id===m.target_project_id)
  return box('form',h('h2',null,editing?`编辑合并请求 !${m.iid}`:'新建合并请求'),
-  box('pair',input('源分支',v.source_branch,change('source_branch'),{list:'glw-branches',disabled:editing,placeholder:'选择要合并的分支'}),input('目标分支',v.target_branch,change('target_branch'),{list:'glw-branches'})),
+  h('fieldset',{className:'rv-draft',disabled:busy},box('pair',input('源分支',v.source_branch,change('source_branch'),{list:'glw-branches',disabled:editing,placeholder:'选择要合并的分支'}),input('目标分支',v.target_branch,change('target_branch'),{list:'glw-branches'})),
   sameBranch&&h('small',{className:'error'},'源分支和目标分支不能相同。'),
   h('datalist',{id:'glw-branches'},branches.data?.map(b=>h('option',{key:b.name,value:b.name}))),
   input('标题',v.title,change('title'),{placeholder:'概括本次变更'}),
+  !editing&&issueId&&row(...[false,true].map(close=>h('button',{key:String(close),type:'button','aria-pressed':!!bound&&!!bound.close===close&&!!bound.link!==close,onClick:()=>change('description')(toggleIntent(v.description,issueId,close))},`${close?'合并后尝试关闭':'仅引用'} #${issueId}`))),
   h(RichEditor,{value:v.description,onChange:change('description'),label:'描述',project,issueProject:p}),
+  refs.length>0&&box('impact',intentText(refs)),
   box('pair',people('负责人','assignee_ids'),people('审查人','reviewer_ids')),
   box('pair',input('标签',v.labels,change('labels'),{placeholder:'用逗号分隔'}),
    select('里程碑',v.milestone_id,change('milestone_id'),{'':'无',...Object.fromEntries([...(milestones.data||[]),...(m.milestone?[m.milestone]:[])].map(x=>[x.id,x.title]))})),
   [branches,members,milestones].map((r,i)=>r.error&&h('div',{key:i,className:'error'},r.error,btn('重试',r.reload))),
-  box('footer',!editing&&check('合并后删除源分支',v.remove_source_branch,change('remove_source_branch')),check('标记为草稿',v.draft,change('draft')),btn('取消',cancel),btn(editing?'保存修改':'创建合并请求',save,'primary',!cleanTitle(v.title)||!v.source_branch||!v.target_branch||!!sameBranch)))
+  notice&&h('div',{className:'rv-impact',role:'status'},notice.message,notice.found?.map(x=>btn(`继续 !${x.iid}`,()=>go('mr',{p,id:x.iid}),'primary'))),
+  box('footer',!editing&&check('合并后删除源分支',v.remove_source_branch,change('remove_source_branch')),check('标记为草稿',v.draft,change('draft')),btn('取消',cancel),btn(editing?'保存修改':notice?'重新核对':'创建合并请求',save,notice?.found?'':'primary',readOnly()||busy||!cleanTitle(v.title)||!v.source_branch||!v.target_branch||!!sameBranch))))
 }
 function lines(diff){
  let old,next
@@ -148,15 +214,105 @@ function Discussions({base,write,project}){
  })):muted('暂无讨论。')))
 }
 function Related({base,go,p,tab,m}){
- const result=useLoad(()=>all(base+'/'+tab),[base,tab])
- return loadView(result,rows=>rows.length?stack(...rows.map(x=>tab==='commits'?btn(`${x.short_id} ${x.title}`,()=>go('commits',{p:m.source_project_id||p,sha:x.id,ref:m.source_branch}),'link'):tab==='pipelines'?pipelineRow(x,go,p):btn(`#${x.iid} ${x.title}`,()=>go('issue',{p:x.project_id||p,id:x.iid}),'link'))):muted('暂无关联记录。'))
+ const result=useLoad(()=>all(base+'/'+tab),[base,tab,m.sha])
+ if(tab==='pipelines')return loadView(result,rows=>{
+  const current=ci(m)?.sha===m.sha&&m.sha?ci(m):null,history=rows.filter(x=>x.id!==current?.id)
+  return stack(h('strong',null,'当前提交'),current?pipelineRow(current,go,p):muted('尚未核实当前提交的流水线。'),
+   h('details',null,h('summary',null,`历史流水线 ${history.length} 条 · 失败 ${history.filter(x=>x.status==='failed').length} 条`),...history.map(x=>pipelineRow(x,go,p))))
+ })
+ return loadView(result,rows=>rows.length?stack(...rows.map(x=>tab==='commits'?btn(`${x.short_id} ${x.title}`,()=>go('commits',{p:m.source_project_id||p,sha:x.id,ref:m.source_branch}),'link'):btn(`${issueName(x,p)} ${x.title}`,()=>go('issue',{p:x.project_id||p,id:x.iid}),'link'))):muted('暂无关联记录。'))
+}
+const issueKey=(x,p)=>`${x.project_id||p}:${x.iid}`
+const issueName=(x,p)=>x.references?.full||`${String(x.project_id||p)===String(p)?'':'项目 '+x.project_id+' '}#${x.iid}`
+async function snapshot({route:{p,id},user,project},action,remove){
+ if(typeof resetReads==='function')resetReads()
+ const base=`/projects/${p}/merge_requests/${id}`
+ const [m,a,closing,related,rules]=await Promise.all([api(base),api(base+'/approvals'),all(base+'/closes_issues'),all(base+'/related_issues').catch(()=>null),api(`/projects/${p}`)])
+ const decision=pages.mrDecision(m,{project:rules,approvals:a,user})
+ const issues=new Map(),refs=issueIntents(m.description||'',project)
+ for(const ref of refs)if(!ref.other)issues.set(`${p}:${ref.iid}`,{iid:ref.iid,project_id:p})
+ for(const x of [...related||[],...closing])issues.set(issueKey(x,p),x)
+ const closingKeys=new Set(closing.map(x=>issueKey(x,p)))
+ const effects=[]
+ for(const [key,x] of issues){
+  const others=await otherMRs(x.project_id||p,x.iid,`${p}:${id}`).catch(()=>'待核实，请看原记录')
+  effects.push(`${issueName(x,p)} · ${closingKeys.has(key)?'预计关闭':'未列入关单清单'} · 其他开放 MR：${others}`)
+ }
+ const mine=a.approved_by?.some(x=>x.user.id===user.id)
+ const allowed=m.state==='opened'&&!!m.sha&&(action==='merge'?decision.canMerge&&!draft(m)&&(!m.force_remove_source_branch||remove):action==='approve'?!mine&&a.user_can_approve!==false:mine)
+ const detail=[`${project.path_with_namespace||p} · ${m.title}`,`${m.source_branch} → ${m.target_branch}`,`最新提交：${m.sha}`,
+  `批准人：${a.approved_by?.length?names(a.approved_by.map(x=>x.user)):'暂无'} · ${decision.reasons.join('、')}`,
+  `GitLab 预计关闭 ${closingKeys.size} 条 Issue`,...effects.sort(),refs.length&&intentText(refs),!related&&'关联清单读取失败，请核对 GitLab 原记录。',
+  action!=='merge'?'仅更改批准，不执行合并或删除分支。':remove?'合并后删除源分支':'合并后保留源分支'].filter(Boolean).join('\n')
+ return {m,issues,allowed,detail,signature:JSON.stringify([detail,m.description,m.force_remove_source_branch,m.should_remove_source_branch,decision.current?.id,decision.current?.status,a.approvals_left])}
+}
+async function readOutcome({route:{p,id},user},action,before){
+ const base=`/projects/${p}/merge_requests/${id}`
+ if(action!=='merge'){
+  const a=await api(base+'/approvals')
+  if(!Array.isArray(a.approved_by))throw Error('未取得批准人清单')
+  return `!${id} · ${a.approved_by.some(x=>x.user.id===user.id)?'我已批准':'我未批准'}`
+ }
+ const m=await api(base),lines=[`!${id} ${m.state==='opened'?'仍开放':statuses[m.state]||'结果待核对'}`],milestones=new Map()
+ const track=(p,x)=>{if(x?.id)milestones.set(`${p}:${x.id}`,{p,...x})}
+ track(p,before.m.milestone);track(p,m.milestone)
+ for(const x of before.issues.values()){
+  const owner=x.project_id||p,name=issueName(x,p)
+  track(owner,x.milestone)
+  try{
+   const issue=await api(`/projects/${owner}/issues/${x.iid}`)
+   track(owner,issue.milestone)
+   const others=issue.state==='opened'?await otherMRs(owner,x.iid,`${p}:${id}`).catch(()=>'待核实'):null
+   lines.push(`${name} ${issue.state==='opened'?'仍开放':issue.state==='closed'?'已关闭':'待核实'}${others&&others!=='无'?` · 待处理 MR：${others}`:''}`)
+  }catch{lines.push(`${name} 状态待核实`)}
+ }
+ for(const x of milestones.values()){
+  const path=`/projects/${x.p}/milestones/${x.id}`
+  try{
+   const [version,list]=await Promise.all([api(path),all(path+'/issues')])
+   lines.push(`${version.title} · ${list.length?`${list.filter(i=>i.state==='closed').length}/${list.length} 条可见 Issue 已关闭`:'尚未排入议题'}`)
+  }catch{lines.push(`${x.title} 进度待核实`)}
+ }
+ return lines.join('\n')
 }
 function Detail(props){
  const {route:{p,id},go,ask,user}=props,base=`/projects/${p}/merge_requests/${id}`
  const result=useLoad(()=>api(base),[base]),approvals=useLoad(()=>api(base+'/approvals'),[base])
  const [edit,toggle]=useState(false),[tab,pick]=useState('discussions'),[override,set]=useState(null)
+ const [busy,lock]=useState(''),[notice,report]=useState(null),catalog=pages.useLabels?.(p)
  function reload(){result.reload();approvals.reload();toggle(false);set(null)}
+ async function verify(action,before,error){
+  lock('核对结果')
+  try{
+   const outcome=await readOutcome(props,action,before)
+   report({text:[error&&`请求未确认：${error.message}`,outcome].filter(Boolean).join('\n'),retry:outcome.includes('待核实')||outcome.includes('仍开放')?()=>verify(action,before):null})
+   reload()
+  }catch(e){report({text:`!${id} 结果待核对：${e.message}`,pending:true,retry:()=>verify(action,before)})}
+  finally{lock('')}
+ }
+ async function decide(action,remove){
+  if(busy||notice?.pending||readOnly())return
+  const merge=action==='merge',verb=merge?'合并':action==='approve'?'批准':'撤销批准'
+  const changed=()=>{report({text:'发现新提交，本次确认已失效。请重新审查文件变更。',changed:true});reload()}
+  lock('核对中')
+  try{
+   const before=await snapshot(props,action,remove)
+   if(before.m.sha!==result.data.sha)return changed()
+   if(!before.allowed||before.m.target_branch!==result.data.target_branch||before.m.should_remove_source_branch!==result.data.should_remove_source_branch){report({text:'权限、目标或检查已变化，请重新核对。'});reload();return}
+   if(!await confirmAction(`${verb} !${id}${merge?' 到 '+before.m.target_branch:''}？`,before.detail,`确认${verb} !${id}`))return
+   const fresh=await snapshot(props,action,remove)
+   if(before.m.sha!==fresh.m.sha)return changed()
+   if(!fresh.allowed||before.signature!==fresh.signature){report({text:'合并条件或关联影响已变化，请重新确认。'});reload();return}
+   lock('正在'+verb)
+   let error
+   try{await api(`${base}/${action}`,{},merge?'PUT':'POST',merge?{sha:fresh.m.sha,should_remove_source_branch:remove}:action==='approve'?{sha:fresh.m.sha}:{})}
+   catch(e){error=e;report({text:'结果待核对，正在读取 GitLab…'})}
+   await verify(action,before,error)
+  }catch(e){report({text:`核对失败，未提交：${e.message}。请核对 GitLab 原记录。`,retry:()=>decide(action,remove)})}
+  finally{lock('')}
+ }
  async function write(label,path,method,body){
+   if(busy||notice?.pending)return false
   if(!await confirmAction(`确定${label}？\n!${id} ${result.data.title}`))return false
   await api(base+path,{},method,body);reload();notify(label+'已提交');return true
  }
@@ -164,19 +320,23 @@ function Detail(props){
   if(edit)return h(Edit,{...props,m,cancel:()=>toggle(false),done:reload})
   const remove=override??(m.should_remove_source_branch===true||m.force_remove_source_branch===true)
   const open=m.state==='opened',allowed=m.user?.can_merge,checkState=m.detailed_merge_status||m.merge_status
-  const approved=approvals.data?.approved_by?.map(a=>a.user)||[],mine=approved.some(x=>x.id===user.id)
+   const approved=approvals.data?.approved_by?.map(a=>a.user)||[],mine=approved.some(x=>x.id===user.id)
+    const decision=pages.mrDecision(m,{project:props.project,approvals:approvals.data||null,user,stale:!!(result.loading||result.error||approvals.loading||approvals.error)}),disabled=!!busy||!!notice?.pending||readOnly()
+   const mergeLabel=`合并 !${id} 到 ${m.target_branch}`
   const tabs={discussions:'讨论',diffs:'文件变更',commits:'提交',closes_issues:'将关闭的 Issue',pipelines:'流水线'}
   const people=(label,users)=>row(muted(label),...(users?.length?users.map(x=>row(avatar(x,20),x.name||x.username)):['未指定']))
   return box('detail',box('head',h('h2',null,cleanTitle(m.title),h('small',null,` !${id}`)),status(open&&draft(m)?'draft_status':m.state),
-   row(h(pages.PlanButton,{p,id,page:'mr',title:m.title}),btn('AI 审查',()=>ask('请按需读取变更，给出文件、行号、依据及测试建议。',{mr:id})),btn('编辑',()=>toggle(true)),reloadButton(reload),
-    m.state!=='merged'&&h('details',{className:'rv-more'},h('summary',null,'更多'),box('menu',open&&btn(draft(m)?'标记为准备就绪':'转为草稿',()=>write('更改草稿状态','','PUT',{title:(draft(m)?'':'Draft: ')+cleanTitle(m.title)})),btn(open?'关闭':'重新打开',()=>write(open?'关闭':'重新打开','','PUT',{state_event:open?'close':'reopen'}),open?'danger':''))))),
+    row(h(pages.PlanButton,{p,id,page:'mr',title:m.title,path:m.references?.full}),btn('AI 审查',()=>ask('请按需读取变更，给出文件、行号、依据及测试建议。',{mr:id})),btn('编辑',()=>toggle(true),'',disabled),reloadButton(()=>{if(!busy&&!notice?.pending){report(null);reload()}}),
+     m.state!=='merged'&&h('details',{className:'rv-more'},h('summary',null,'更多'),box('menu',open&&btn(draft(m)?'标记为准备就绪':'转为草稿',()=>write('更改草稿状态','','PUT',{title:(draft(m)?'':'Draft: ')+cleanTitle(m.title)}),'',disabled),btn(open?'关闭':'重新打开',()=>write(open?'关闭':'重新打开','','PUT',{state_event:open?'close':'reopen'}),open?'danger':'',disabled))))),
    row(avatar(m.author,24),m.author.name||m.author.username,stamp(m.updated_at),h('code',null,`${m.source_branch} → ${m.target_branch}`)),
-   box('participants',people('负责人',m.assignees),people('审查人',m.reviewers),m.milestone&&btn(m.milestone.title,()=>go('milestone',{p,id:m.milestone.id}),'link'),(m.labels||[]).join('、')),
+    box('participants',people('负责人',m.assignees),people('审查人',m.reviewers),m.milestone&&btn(m.milestone.title,()=>go('milestone',{p,id:m.milestone.id}),'link'),h(pages.Labels,{items:m.labels||[],index:catalog?.index})),
    m.description&&md(m.description,props.project),
-   box('checks',ci(m)&&tab!=='pipelines'&&pipelineRow(ci(m),go,p),
+    notice&&h('div',{role:'status',className:'rv-impact'},notice.text,notice.changed&&btn('查看新增变更',()=>pick('diffs'),'link'),notice.retry&&btn('重新核对',notice.retry,'',!!busy),/^https?:\/\//.test(m.web_url)&&h('a',{href:m.web_url,target:'_blank',rel:'noopener noreferrer'},'查看 GitLab 原记录')),
+    box('checks',decision.current&&tab!=='pipelines'&&pipelineRow(decision.current,go,p),
     open&&row('合并检查',status(m.has_conflicts?'conflict':checkState),'我的合并权限',badge(allowed==null?'GitLab 未返回':allowed?'允许':'无权限',allowed?'good':'')),
-    loadView(approvals,a=>row('批准人 '+(approved.length?names(approved):'暂无'),open&&a.approvals_left!=null&&muted(`还需 ${a.approvals_left} 票`),open&&btn(mine?'撤销批准':'批准',()=>write(mine?'撤销批准':'批准',mine?'/unapprove':'/approve','POST',mine?{}:{sha:m.sha}),'',!mine&&a.user_can_approve===false))),
-    open&&row(check('合并后删除源分支',remove,set),btn('合并',()=>write('合并到 '+m.target_branch+(remove?' 并删除源分支 '+m.source_branch:''),'/merge','PUT',{sha:m.sha,should_remove_source_branch:remove}),'primary',allowed===false||draft(m)||m.has_conflicts||!m.sha||!['mergeable','can_be_merged'].includes(checkState)))),
+     open&&row(badge(decision.label,decision.canMerge?'good':'warn'),muted(decision.reasons.join(' · '))),
+     loadView(approvals,a=>row('批准人 '+(approved.length?names(approved):'暂无'),open&&a.approvals_left!=null&&muted(`还需 ${a.approvals_left} 票`),open&&btn(`${mine?'撤销批准':'批准'} !${id}`,()=>decide(mine?'unapprove':'approve',remove),'',disabled||!m.sha||!mine&&a.user_can_approve===false))),
+     open&&row(disabled?muted(busy||(readOnly()?'只读授权':'结果待核对')):m.force_remove_source_branch?muted('项目要求合并后删除源分支'):check('合并后删除源分支',remove,set),btn(busy==='正在合并'?busy:mergeLabel,()=>decide('merge',remove),'primary rv-merge',disabled||draft(m)||!decision.canMerge))),
    h('nav',{className:'rv-tabs','aria-label':'合并请求内容'},Object.entries(tabs).map(([k,v])=>h('button',{type:'button',key:k,'aria-pressed':tab===k,onClick:()=>pick(k)},v))),
    tab==='discussions'?h(Discussions,{base,write,project:props.project}):tab==='diffs'?h(Diffs,{base,m,write,project:props.project}):h(Related,{key:tab,base,tab,p,go,m}))
  })
@@ -360,5 +520,5 @@ function Pipeline({route:{p,id},go,ask}){
 pages.pipelines=Pipelines
 pages.pipeline=Pipeline
 pages.mrs=MRs
-pages.mr=props=>props.route.id==='new'?h(Edit,{...props,m:props.route.draft,cancel:()=>props.go('mrs',{p:props.route.p})}):h(Detail,{...props,key:props.route.p+':'+props.route.id})
+pages.mr=props=>props.route.id==='new'?h(Edit,{...props,key:[props.route.p,props.route.issueId,props.route.draft?.source_branch].join(':'),m:props.route.draft,cancel:()=>props.go('mrs',{p:props.route.p})}):h(Detail,{...props,key:props.route.p+':'+props.route.id})
 })();

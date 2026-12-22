@@ -9,7 +9,13 @@ function setup(accept=false) {
     asks.push(q);assert.equal(agent.id,'s');assert.equal(q.intent.kind,'approval');
     return {answers:[{id:q.id,selected:[accept?q.intent.approve:q.intent.reject]}]}
   }}}
-  const auth={status:async()=>account,api:async(...args)=>{calls.push(args);return {iid:20,token:'hidden',description:'glpat-abcd'}}}
+  const auth={status:async()=>account,api:async(...args)=>{
+    if(args[2]==='GET'){
+      if(/\/(merge_requests|closes_issues)$/.test(args[0]))return []
+      return {commit:{id:'head'},sha:'a'.repeat(40),user:{can_merge:true},state:'opened',detailed_merge_status:'mergeable',approved:true,only_allow_merge_if_pipeline_succeeds:false}
+    }
+    calls.push(args);return {iid:20,token:'hidden',description:'glpat-abcd'}
+  }}
   const dev={methods:{'dev.links':async()=>[{p:2,sessionId:'s',branch:'feat',path:'repo'}],'dev.status':async()=>({head:'abc',branch:'feat'}),'dev.push':async args=>{calls.push(args);return args}}}
   const ai=createAI(ctx,auth,dev)
   const run=(name,a,session='s')=>tools['gitlab_'+name].execute(a,{agent:{id:session},callId:'call'})
@@ -30,7 +36,7 @@ test('every mutation requires a session confirmation and cancellation prevents d
 test('approval binds the exact operation, branch and account',async()=>{
   const {run,calls,asks,auth,account}=setup(true)
   await run('write',{action:'delete_branch',p:2,branch:'feat/test'})
-  assert.deepEqual(calls[0],['/projects/2/repository/branches/feat%2Ftest',{},'DELETE',undefined])
+  assert.deepEqual(calls[0],['/projects/2/repository/branches/feat%2Ftest',{},'DELETE',undefined,undefined])
   await run('write',{action:'push',p:2,branch:'feat'})
   assert.match(asks[1].detail,/abc/);assert.equal(calls[1].head,'abc')
   await assert.rejects(run('write',{action:'push',p:2,branch:'wrong'}),/关联/)
@@ -73,7 +79,7 @@ test('only clear the accepted main chat context, with compact interactive tool r
   let ok=false
   const ctx={sessions:{using:async(id,opts,f)=>f({ready:{session:{prompt:async()=>({ok})}}})},uiWorkspace:{openSession:id=>opened.push(id)}}
   const source=readFileSync(new URL('../src/ai.js',import.meta.url),'utf8')
-  new Function('ctx','pages','slot','rpc','signal','activeChats','React','h','btn','navigate',source)(ctx,pages,(_,o,c)=>cards[o.key]=c,async()=>true,(...args)=>events.push(args),active,{useEffect(){}},(...args)=>args,(label,open)=>({label,open}),(...args)=>opened.push(args))
+  new Function('ctx','pages','slot','rpc','signal','activeChats','React','h','btn','navigate','useSignal',source)(ctx,pages,(_,o,c)=>cards[o.key]=c,async()=>true,(...args)=>events.push(args),active,{useEffect(){},useState:x=>[x,()=>{}]},(...args)=>args,(label,open)=>({label,open}),(...args)=>opened.push(args),()=>{})
   const props={sessionId:'s',user:{id:3},route:{page:'issue',p:2,id:8}}
   await assert.rejects(pages.askAI(props,'分析需求。'),/发送失败/)
   assert.equal(active.size,2)

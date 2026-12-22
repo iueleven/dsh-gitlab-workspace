@@ -61,9 +61,10 @@
     }
     try{return {today,items:read(key,today),save}}catch{return {error:'无法读取本地计划，请检查存储权限'}}
   }
-  function PlanButton({page,p,id,title}){
+  function PlanButton({page,p,id,title,path}){
     const {items,save,today,error}=usePlan(scope)
     const item={page,p:Number(p),id:Number(id),title:String(title||'').trim()}
+    if(path)item.path=String(path).replace(/[#!]\d+$/,'')
     if(!linked(item))return null
     if(error)return h('span',{className:'error'},error)
     const uid=`${page}/${p}/${id}`,current=items.find(x=>x.uid===uid)
@@ -73,7 +74,7 @@
   function matches(x,q){
     const code=q.match(/^([#!]?)(\d+)$/)
     if(code&&x.page)return x.id===Number(code[2])&&(!code[1]||code[1]===ref(x)[0])
-    return `${x.page?ref(x)+' ':''}${x.title}`.toLowerCase().includes(q.toLowerCase())
+    return `${x.page?`${x.path||'项目 '+x.p} ${ref(x)} `:''}${x.title}`.toLowerCase().includes(q.toLowerCase())
   }
   async function searchPlan(q,request=all){
     const code=q.match(/^([#!]?)(\d+)$/)
@@ -116,50 +117,72 @@
   function TodayPlan({user,server,go}){
     const {items,today,save,error}=usePlan(server+'/'+user.id)
     const [editing,edit]=React.useState(''),[query,setQuery]=React.useState(''),[remote,search]=React.useState(''),[filter,choose]=React.useState('')
-    if(error)return h('span',{className:'error',role:'alert'},error)
+    const [expanded,expand]=React.useState(false)
+    if(error)return h('span',{className:'error',role:'alert'},`今日计划 · ${error}`)
     const q=query.trim(),{active,later,done}=agenda(items,today,q,filter)
     const total=items.filter(x=>x.date<=today),completed=total.filter(x=>x.done).length
     const clear=()=>{setQuery('');search('');choose('')}
     const schedule=item=>h(Schedule,{key:item?.uid||'new',item,today,close:()=>edit(''),save:action=>{if(!save(action))return false;clear();return true}})
     function render(x,i){
-      const deferred=x.date>today,label=x.page?`${ref(x)} ${x.title}`:x.title
+      const deferred=x.date>today,label=x.page?`${x.path||'项目 '+x.p} ${ref(x)} ${x.title}`:x.title
       const act=type=>{if(save({type,uid:x.uid})&&editing===x.uid)edit('')}
       const control=(type,name,disabled=false)=>h('button',{key:type,type:'button',disabled,'aria-label':`${name} ${label}`,onClick:()=>act(type)},name)
       const movable=!deferred&&!x.done&&!q&&!filter
       const date=deferred?(x.date===day(1)?'明天':x.date.slice(0,4)===today.slice(0,4)?x.date.slice(5):x.date):x.date<today?'顺延':''
       return h('div',{key:x.uid,className:'ag-item','data-done':!!x.done},
         h('div',{className:'ag-line'},
-        !deferred&&h('input',{type:'checkbox',checked:x.done,'aria-label':`${x.done?'取消完成':'完成'} ${label}`,onChange:()=>act('toggle')}),
-        !x.done&&h('button',{type:'button',className:'ag-time','aria-label':`调整日程 ${label}`,onClick:()=>edit(editing===x.uid?'':x.uid)},[date,x.time||'安排时间'].filter(Boolean).join(' ')),
+        x.done?h('time',{className:'ag-time'},x.time||'—'):h('button',{type:'button',className:'ag-time','aria-label':`调整日程 ${label}`,onClick:()=>edit(editing===x.uid?'':x.uid)},[date,x.time||'安排'].filter(Boolean).join(' ')),
+        !deferred&&h('input',{type:'checkbox',checked:x.done,'aria-label':`${x.done?'取消完成':'今日做完'} ${label}（仅本机）`,onChange:()=>act('toggle')}),
         h('div',{className:'ag-title'},x.page?btn(label,()=>go(x.page,{p:x.p,id:x.id}),'link'):h('span',null,label)),
-        h(Priority,{value:priority(x),change:value=>{if(save({type:'priority',uid:x.uid,value})&&filter)choose('')},label}),
-        x.page==='issue'&&!x.done&&btn('开始开发',()=>go('develop',{p:x.p,id:x.id}),'link'),
-        h('details',{className:'gl-plan-more'},h('summary',{'aria-label':`更多操作 ${label}`},'更多'),
+        priority(x)!=='normal'&&h('small',{'data-level':priority(x)},levels[priority(x)]),
+        x.page==='issue'&&!x.done&&btn('继续开发',()=>pages.resumeWork(go,{p:x.p,id:x.id}),'link'),
+        h('details',{className:'gl-plan-more',onKeyDown:closeDetails},h('summary',{'aria-label':`更多操作 ${label}`},'更多'),
+          h(Priority,{value:priority(x),change:value=>{if(save({type:'priority',uid:x.uid,value})&&filter)choose('')},label}),
           h('div',{className:'gl-plan-actions',onClick:e=>{if(e.target.closest('button'))e.currentTarget.parentElement.open=false}},deferred?control('restore','移回今天'):!x.done&&control('defer','顺延至明天'),movable&&active.length>1&&[control('up','上移',!i||(active[i-1].time||'')!==(x.time||'')),control('down','下移',i===active.length-1||(active[i+1].time||'')!==(x.time||''))],control('remove','移除')))),
         editing===x.uid&&!x.done&&schedule(x))
     }
-    return h('div',{className:'gl-plan'},
-      h('div',{className:'ag-head'},h('div',{className:'ag-toolbar'},h('small',{role:'status'},`已完成 ${completed} / ${total.length}`),h('progress',{value:completed,max:total.length||1,'aria-label':'今日完成进度'}),
-        btn(editing==='new'?'收起':'新增事项',()=>edit(editing==='new'?'':'new'),'primary')),
-      h('form',{className:'ag-search',role:'search',onSubmit:e=>{e.preventDefault();if(q)search(q)}},
+    const order=new Map(active.map((x,i)=>[x,i]))
+    return h('div',{className:'gl-plan',onInput:e=>e.stopPropagation()},
+      h('div',{className:'ag-toolbar'},h('h3',null,'今日计划'),h('small',{role:'status'},`${completed} / ${total.length} · 仅本机`),
+        h('button',{type:'button',className:'link','aria-expanded':expanded,onClick:()=>{expand(!expanded);clear()}},expanded?'收起':'搜索'),
+        h('button',{type:'button',className:'link','aria-label':'新增事项','aria-expanded':editing==='new',onClick:()=>edit(editing==='new'?'':'new')},editing==='new'?'取消':'+')),
+      expanded&&h('form',{className:'ag-search',role:'search',onSubmit:e=>{e.preventDefault();if(q&&!e.nativeEvent?.isComposing)search(q)}},
         h('input',{type:'search',value:query,placeholder:'搜计划、#156 或 !328','aria-label':'搜索计划、Issue 或 MR',onChange:e=>{setQuery(e.target.value);search('')}}),
-        h('button',{type:'submit',disabled:!q},'搜索 GitLab'))),
+        h('button',{type:'submit',disabled:!q},'搜索 GitLab')),
       editing==='new'&&schedule(null),
-      h('div',{className:'ag-filters',role:'group','aria-label':'按标记筛选'},...Object.entries({'':'全部',...levels}).map(([key,title])=>h('button',{type:'button',key,'aria-pressed':filter===key,'data-level':key,onClick:()=>choose(key===filter?'':key)},title))),
+      expanded&&h('div',{className:'ag-filters',role:'group','aria-label':'按标记筛选'},...Object.entries({'':'全部',...levels}).map(([key,title])=>h('button',{type:'button',key,'aria-pressed':filter===key,'data-level':key,onClick:()=>choose(key===filter?'':key)},title))),
       remote&&h(PlanResults,{q:remote,account:server+'/'+user.id,go}),
       !active.length&&!later.length&&!done.length&&h('div',{className:'ag-empty'},q||filter?'没有匹配的日程':'今天还没有安排，可新增事项或搜索 GitLab 加入计划。',(q||filter)&&btn('清空筛选',clear,'link')),
-      active.map(render),later.length>0&&h('div',{className:'ag-group'},`接下来 · ${later.length}`,later.map(render)),
-      done.length>0&&h('details',{key:!!q||!!filter,open:!!q||!!filter,className:'ag-group'},h('summary',null,`已完成 · ${done.length}`),done.map(render)))
+      [...active,...done].sort((a,b)=>(a.time||'24:00').localeCompare(b.time||'24:00')).map(x=>render(x,order.get(x))),
+      later.length>0&&h('details',{key:!!q||!!filter,open:!!q||!!filter,className:'ag-group'},h('summary',null,`接下来 · ${later.length}`),later.map(render)))
   }
-  function ResumeWork({user,server,go}){
+  function closeDetails(e){if(e.key==='Escape'&&e.currentTarget.open){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}}
+  async function continueLink(go,link){
+    try{await pages.openWork(link)}catch{return pages.resumeWork(go,link)}
+  }
+  function ResumeTitle({link}){
+    const {p,id,branch}=link
+    const detail=useLoad(()=>api(`/projects/${p}`+(id?`/issues/${id}`:'')),[p,id])
+    const path=detail.data?.references?.full?.split('#')[0]||detail.data?.path_with_namespace||`项目 ${p}`
+    return h('div',{className:'gl-resume-title'},h('strong',null,detail.data?.title||branch),h('small',null,[path,id&&branch,detail.data?.state==='closed'?'议题已关闭':link.path].filter(Boolean).join(' · ')),detail.error&&btn('重试读取项目',detail.reload,'link'))
+  }
+  function ResumeWork({user,server,go,decisions=[]}){
     const result=useLoad(()=>rpc('dev.links',{}),[server,user.id])
     return loadView(result,links=>{
-      const recent=links.filter(x=>x.sessionId&&x.branch&&x.p).slice(0,3)
+      const recent=links.filter(x=>x.branch&&x.p)
       if(!recent.length)return h('div',{className:'row'},h('span',{className:'muted'},'从 Issue 或分支开始开发后，可在这里继续会话'),btn('浏览项目',()=>go('projects'),'link'))
-      return h('div',{className:'gl-plan'},recent.map(({p,branch,id,mr,sessionId},i)=>h('div',{className:'gl-plan-row',key:i},
-        h('div',{className:'gl-plan-body'},btn(branch,()=>go('develop',{p,id,branch}),'link'),
-          h('div',{className:'row'},btn(`项目 ${p}`,()=>go('overview',{p}),'link'),id&&btn('#'+id,()=>go('issue',{p,id}),'link'),mr&&btn('!'+mr,()=>go('mr',{p,id:mr}),'link'),h('small',{className:'muted'},sessionId.slice(0,8)))),
-        btn('继续会话',()=>ctx.get('uiWorkspace').openSession(sessionId),i?'link':'primary'))))
+      const first=recent[0],{p,id,updatedAt}=first
+      const same=id?recent.filter(x=>x.p===p&&x.id===id):[first]
+      const direct=same.length===1&&first.sessionId
+      return h('div',{className:'gl-home-resume'},
+        h('div',{className:'gl-section-title'},h('h3',null,'继续上次工作'),updatedAt&&h('small',null,new Date(updatedAt).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))),
+        h('div',{className:'row'},h(ResumeTitle,{link:first}),id&&btn('#'+id,()=>go('issue',{p,id}),'link'),
+          btn(direct?'继续会话':same.length>1?'选择工作记录':'核对关联',()=>direct?continueLink(go,first):pages.resumeWork(go,{p,id,branch:id?undefined:first.branch}),'primary')),
+        h('div',{className:'row gl-resume-links'},[...new Set(same.map(x=>x.mr).filter(Boolean))].map(mr=>{
+          const match=decisions.find(x=>x.mr?.iid===mr&&x.mr.project_id===p)
+          return h('span',{key:mr},btn('!'+mr,()=>go('mr',{p,id:mr}),'link'),match&&(match.blockingFailure?'CI 失败':match.label))
+        }),btn('项目概览',()=>go('overview',{p}),'link'),btn('开发记录',()=>pages.resumeWork(go,first),'link')),
+        recent.length>1&&h('details',{onKeyDown:closeDetails},h('summary',null,'其他工作记录'),recent.slice(1,6).map((x,i)=>h('div',{key:i},btn(`项目 ${x.p} ${x.id?'#'+x.id:''} · ${x.branch} ${x.mr?'!'+x.mr:''}`,()=>pages.resumeWork(go,x),'link')))))
     })
   }
   Object.assign(pages,{TodayPlan,ResumeWork,PlanButton})

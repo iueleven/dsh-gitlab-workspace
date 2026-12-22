@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 const source=readFileSync(new URL('../src/plan.js',import.meta.url),'utf8')
 const account='https://example.test/2'
 function setup(store=new Map(),scope=account){
-  const pages={},calls=[]
+  const calls=[],pages={resumeWork:(go,link)=>go('develop',link),openWork:link=>calls.push(link.sessionId)}
   const run=new Function('pages','scope','React','localStorage','h','btn','ctx','rpc','useLoad','loadView',source.replace('Object.assign(pages,{TodayPlan','Object.assign(pages,{Schedule,priority,agenda,matches,searchPlan,day,keyFor,read,change,TodayPlan'))
   run(pages,scope,{useState:x=>[x,()=>{}],useEffect(){}},{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},(type,props,...children)=>({type,props,children}),(label,click,style,disabled)=>({label,click,disabled}),{get:name=>name==='uiWorkspace'&&{openSession:id=>calls.push(id)}},(method,args)=>{calls.push([method,args]);return [{p:7,id:4,mr:6,branch:'feature/test',sessionId:'session-7'}]},fn=>fn(),(data,render)=>render(data))
   return {...pages,calls}
@@ -32,7 +32,7 @@ test('issue action starts development in the scheduled project',()=>{
   const store=new Map(),p=setup(store),nav=[]
   p.PlanButton({page:'issue',p:7,id:8,title:'API'}).click()
   const tree=p.TodayPlan({user:{id:2},server:'https://example.test',go:(...args)=>nav.push(args)})
-  function walk(node){if(node?.label==='开始开发')node.click();(Array.isArray(node)?node:node?.children||[]).forEach(walk)}
+  function walk(node){if(node?.label==='继续开发')node.click();(Array.isArray(node)?node:node?.children||[]).forEach(walk)}
   walk(tree);assert.deepEqual(nav,[['develop',{p:7,id:8}]])
 })
 test('local search includes temporary, done and deferred plans and distinguishes issue and MR numbers',()=>{
@@ -97,5 +97,15 @@ test('local rollover carries open items and excludes prior completions',()=>{
 test('continue uses actual dev links and opens the associated session, issue and MR',()=>{
   const {ResumeWork,calls}=setup(),tree=ResumeWork({user:{id:2},server:'https://example.test',go:(...args)=>calls.push(args)})
   function visit(x){if(['继续会话','#4','!6'].includes(x?.label))x.click();(Array.isArray(x)?x:x?.children||[]).forEach(visit)}
-  visit(tree);assert.deepEqual(calls,[['dev.links',{}],['issue',{p:7,id:4}],['mr',{p:7,id:6}],'session-7'])
+  visit(tree);assert.deepEqual(calls,[['dev.links',{}],['issue',{p:7,id:4}],'session-7',['mr',{p:7,id:6}]])
+})
+test('AC01: project paths stay visible and a reversible check only touches one local item',()=>{
+  const store=new Map(),p=setup(store),props={user:{id:2},server:'https://example.test'}
+  for(const id of [1,2])p.PlanButton({page:'issue',p:id,id:42,title:'发布',path:`team/${id}#42`}).click()
+  const checks=[]
+  function find(x){if(x?.props?.type==='checkbox')checks.push(x.props);(Array.isArray(x)?x:x?.children||[]).forEach(find)}
+  find(p.TodayPlan(props))
+  assert.deepEqual(checks.map(x=>x['aria-label']),['今日做完 team/1 #42 发布（仅本机）','今日做完 team/2 #42 发布（仅本机）'])
+  checks[0].onChange();assert.deepEqual(p.read(p.keyFor(account),p.day()).map(x=>x.done),[true,false])
+  checks[0].onChange();assert.deepEqual(p.read(p.keyFor(account),p.day()).map(x=>x.done),[false,false]);assert.deepEqual(p.calls,[])
 })

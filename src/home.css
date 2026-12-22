@@ -28,7 +28,34 @@
 .glw .gl-search-result{display:flex;align-items:center;gap:12px;width:100%;background:none;text-align:left;padding:5px;white-space:normal}
 .glw .gl-search-result:hover{background:var(--sheet)}
 .glw .gl-page-home{padding-top:19px}
-.glw .gl-dashboard .gl-heading{margin-bottom:12px;flex-wrap:wrap}
+.glw .gl-dashboard .gl-heading{margin-bottom:24px;flex-wrap:wrap}
+.glw .gl-dashboard .gl-heading>div{min-width:0;overflow-wrap:anywhere;flex:1 1 140px}
+.glw .gl-home-columns{display:grid;grid-column:1/-1;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:clamp(20px,3cqw,40px)}
+.glw .gl-home-columns>div{display:flex;flex-direction:column;gap:26px;min-width:0}
+.glw .gl-home-columns>div+div{border-left:1px solid var(--line);padding-left:clamp(16px,2.5cqw,34px)}
+.glw .gl-home-columns .gl-block-releases progress{width:100%;height:7px;accent-color:var(--blue)}
+.glw .gl-home-columns .gl-section-title,.glw .gl-inbox .gl-section-title{flex-wrap:wrap;gap:8px}
+.glw .gl-inbox{container:inbox / inline-size}
+.glw .gl-inbox-tabs{display:flex;flex-wrap:wrap;padding:2px;background:var(--sheet);border-radius:8px}
+.glw .gl-inbox-tabs button{background:none;border:none;color:var(--muted);padding:4px 9px;font-size:13px}
+.glw .gl-inbox-tabs [aria-pressed=true]{background:var(--bg);color:var(--text);font-weight:650}
+.glw .gl-inbox-row{border-top:1px solid var(--line);overflow-wrap:anywhere}
+.glw .gl-inbox-row>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding-block:13px;transition:background-color 100ms ease-out}
+.glw .gl-inbox-row>summary:is(:hover,:focus-visible){background:var(--sheet)}
+.glw .gl-inbox-row>summary>span:first-child{color:var(--ink,var(--blue))}
+.glw .gl-inbox-body{display:grid;flex:1;gap:5px;min-width:0}
+.glw .gl-inbox-body b{font-size:15px;font-weight:600;line-height:1.5}
+.glw .gl-inbox-body small{font-size:13px;color:var(--muted);line-height:1.5}
+.glw .gl-inbox-row .gl-badge{min-width:78px;text-align:center;justify-content:center}
+.glw .gl-inbox-row[open]>summary>span:last-child{transform:rotate(90deg)}
+.glw .gl-inbox-expanded{display:grid;gap:8px;padding:0 4px 14px 28px;font-size:13px}
+.glw .gl-inbox-expanded summary{cursor:pointer;min-height:32px}
+@media(prefers-reduced-motion:no-preference){.glw .gl-inbox-row[open]>.gl-inbox-expanded{animation:gl-inbox-in 160ms ease-out}}
+@keyframes gl-inbox-in{from{opacity:0;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.glw .gl-inbox-row>summary{transition:none}}
+@container gl (max-width:740px){.glw .gl-home-columns{grid-template-columns:minmax(0,1fr)}.glw .gl-home-columns>div+div{border:none;padding:0}}
+@container inbox (max-width:510px){.glw .gl-inbox-avatar{display:none}}
+@container inbox (max-width:390px){.glw .gl-inbox-row>summary{display:grid;grid-template-columns:18px minmax(0,1fr) 12px;gap:6px}.glw .gl-inbox-row .gl-badge{grid-column:2;justify-self:start}.glw .gl-inbox-row>summary>span:last-child{grid-column:3;grid-row:1}.glw .gl-inbox-tabs button{padding-inline:6px}}
 .glw .gl-modes{display:flex;gap:16px}
 .glw .gl-modes button{padding:6px 0;border-radius:0;background:none;color:var(--muted);font-size:clamp(15px,2.2cqw,20px);border-bottom:2px solid transparent}
 .glw .gl-modes button:hover{color:var(--text)}

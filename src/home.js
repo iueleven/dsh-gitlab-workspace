@@ -12,9 +12,10 @@
   const pick=(label,value,options,set)=>h('select',{'aria-label':label,value,onChange:e=>set(e.target.value)},Object.entries(options).map(([k,v])=>h('option',{key:k,value:k},v)))
   const field=(placeholder,value,set,type='search')=>h('input',{placeholder,'aria-label':placeholder,type,value,onChange:e=>set(e.target.value),style:{maxWidth:'100%',minWidth:0}})
   const form=(run,...children)=>h('form',{className:'row',onSubmit:e=>{e.preventDefault();run()}},...children,h('button',{type:'submit',className:'primary'},'搜索'))
-  const modules={metrics:'工作概览',plan:'今日计划',resume:'继续上次工作',priority:'优先处理',calendar:'我的活动',following:'关注项目',activity:'最近动态',releases:'近期里程碑'}
-  const reasons={late:'分配给我的 Issue 已逾期',failed:'相关流水线失败',review:'等待我审查',comments:'待办中有新评论',issues:'分配给我的开放 Issue'}
-  const queues={issues:'我的 Issue',review:'待我审查',mine:'我的 MR',ready:'可合并 MR',failed:'失败 CI',todos:'待办',comments:'相关新评论'}
+  const modules={resume:'继续上次工作',priority:'待我处理',plan:'今日计划',releases:'里程碑',activity:'最近动态',metrics:'工作概览',calendar:'我的活动',following:'关注项目'}
+  const reasons={failed:'当前必要检查失败',late:'分配给我的 Issue 已逾期',review:'等待我审查',ready:'待我合并',comments:'待办中有新评论',mine:'我的 MR',issues:'分配给我的开放 Issue',todos:'GitLab 待办'}
+  const queues={issues:'我的 Issue',review:'待我审查',mine:'我的 MR',ready:'待我合并',failed:'当前 CI 阻塞',todos:'待办',comments:'相关新评论'}
+  const workKinds={...queues,unknown:'待核实 MR',history:'失败历史 · 近 30 天'}
   const defaults={modules:Object.keys(modules),priority:Object.keys(reasons),hidden:[],follow:[],pin:[],recent:[]}
   function prefsKey({user,server}){return `glw.dashboard.v1:${server}:${user.id}`}
   function readPrefs(key){
@@ -96,13 +97,45 @@
       h('span',{className:'gl-symbol gl-'+k,title:reasons[k]||queues[k]},glyph(k,19)),
       h('span',{className:'gl-task-body'},h('b',null,title),snippet&&snippet!==title&&h('span',{className:'gl-snippet'},snippet),
       h('span',{className:'gl-meta'},[ci?`流水线 #${id} 失败`:id&&(type==='MergeRequest'?'!':'#')+id,pathOf(x),x.author?.name||detail?.author?.name,x.due_date&&`截止 ${x.due_date}`].filter(Boolean).join('  ·  '))),
-      h('time',null,shortTime(stamp(x)))),p&&t.iid&&['issue','mr'].includes(route)&&h(pages.PlanButton,{p,id,page:route,title}),done&&todo&&btn('标记完成',()=>done(x)))
+      h('time',null,shortTime(stamp(x)))),p&&t.iid&&['issue','mr'].includes(route)&&h(pages.PlanButton,{p,id,page:route,title,path:pathOf(x)}),done&&todo&&btn('标记完成',()=>done(x)))
+  }
+  const mrKey=x=>`${x.project_id}/${x.iid}`
+  async function inspectWork(user,prefs,mine,review){
+    const followed=await partial(prefs.follow||[],async p=>(await all(`/projects/${p}/merge_requests`,{state:'opened',scope:'all'})).map(x=>({...x,project_id:p})))
+    const requests=[...new Map([...followed.items,...mine,...review].map(x=>[mrKey(x),x])).values()]
+    const projects=[...new Set(requests.map(x=>x.project_id))]
+    const rules=new Map(await mapLimit(projects,async p=>[p,await api(`/projects/${p}`).catch(()=>null)]))
+    const items=await mapLimit(requests,async mr=>{
+      let decision
+      try{decision=await pages.loadDecision(mr,user,rules.get(mr.project_id))}
+      catch(e){decision={key:'unknown',label:'待核实',reasons:[String(e.message||e)],errors:[String(e.message||e)]}}
+      return {...mr,...decision.mr,decision}
+    })
+    return {items:items.filter(x=>!['closed','merged'].includes(x.decision.key)),errors:followed.errors}
+  }
+  function currentGroups(items){
+    return {ready:items.filter(x=>x.decision.key==='mine'),failed:items.filter(x=>x.decision.blockingFailure),unknown:items.filter(x=>x.decision.key==='unknown')}
+  }
+  function mergeHistory(items,history){
+    const groups=new Map()
+    for(const x of history){
+      const iid=mrRef(x.ref)||x.mergeRequest?.iid
+      if(!iid)continue
+      const key=`${x.project_id}/${iid}`
+      if(!groups.has(key))groups.set(key,new Map())
+      groups.get(key).set(x.id,x)
+    }
+    return items.map(x=>({...x,history:[...groups.get(mrKey(x))?.values()||[]].filter(y=>y.id!==x.decision.current?.id).sort(byTime)}))
   }
   async function getQueue(k,user,prefs){
     const open={scope:'all',state:'opened',order_by:'updated_at',sort:'desc'}
-    if(k==='failed'){
+    if(['failed','unknown','ready','history'].includes(k)){
       const sources=await partial(['mine','review'],name=>getQueue(name,user,prefs).then(r=>r.items))
-      const ids=[...new Set([...prefs.follow,...sources.items.map(x=>x.project_id)])]
+      if(k!=='history'){
+        const results=await inspectWork(user,prefs,sources.items,[]),groups=currentGroups(results.items)
+        return {items:groups[k],unknown:groups.unknown.length,errors:[...sources.errors,...results.errors]}
+      }
+      const ids=[...new Set([...(prefs.follow||[]),...sources.items.map(x=>x.project_id)])]
       const results=await failedPipelines(ids,sources.items)
       return {items:results.items.sort(byTime),errors:[...sources.errors,...results.errors]}
     }
@@ -112,26 +145,64 @@
     }
     if(k==='issues')return {items:await all('/issues',{...open,assignee_id:user.id})}
     const items=await all('/merge_requests',{...open,...(k==='review'?{reviewer_id:user.id}:{author_id:user.id})})
-    return {items:k==='ready'?items.filter(canMerge):items}
+    return {items}
   }
-  const scopeNote=k=>k==='failed'?hint('近 30 天，包含关注的项目以及我创建或待我审查的开放 MR 所在项目'):k==='ready'?hint('我创建且 GitLab 报告可合并的开放 MR'):null
+  const scopeNote=k=>k==='history'?hint('近 30 天的失败记录，不代表当前阻塞。包含关注及相关 MR 项目。'):['ready','failed','unknown'].includes(k)?hint('关注项目、我创建或待我审查的开放 MR · 以最新提交为准'):null
   function Work(props){
     const {route,user,go}=props,[prefs]=usePrefs(props)
-    const k=route.page==='todos'?'todos':Object.hasOwn(queues,route.kind)?route.kind:'issues'
+    const k=route.page==='todos'?'todos':Object.hasOwn(workKinds,route.kind)?route.kind:'issues'
     const result=useLoad(()=>getQueue(k,user,prefs),[k,user.id,props.server])
     async function done(todo){if(await confirmAction(`将「${todo.target?.title||todo.body||todo.id}」标为完成？`)){await api(`/todos/${todo.id}/mark_as_done`,{},'POST');result.reload()}}
-    return stack(row(pick('工作类型',k,queues,kind=>go(kind==='todos'?'todos':'work',{kind})),btn('刷新',result.reload)),scopeNote(k),loadView(result,({items,errors})=>stack(warning(errors),hint(`共 ${items.length} 项`),list(items,x=>workRow(go,k,x,done),'这里的工作已处理完'))))
+    return stack(row(pick('工作类型',k,workKinds,kind=>go(kind==='todos'?'todos':'work',{kind})),btn('刷新',result.reload)),scopeNote(k),loadView(result,({items,errors,unknown})=>stack(warning(errors),unknown>0&&k!=='unknown'&&btn(`${unknown} 项待核实`,()=>go('work',{kind:'unknown'}),'link'),hint(`已读取 ${items.length} 项`),list(items,x=>x.decision?h(QueueItem,{go,k,x,retry:result.reload}):workRow(go,k==='history'?'failed':k,x,done),'当前范围没有匹配项'))))
   }
   function priorities(data,order){
     const groups={...data,late:(data.issues||[]).filter(x=>past(x.due_date))}
     const seen=new Set()
     return order.flatMap(k=>(groups[k]||[]).filter(x=>k!=='issues'||!past(x.due_date)).slice().sort(byTime).map(x=>({k,x}))).filter(({k,x})=>{
       const p=x.project_id||x.project?.id||x.target?.project_id,iid=x.target?.iid||x.iid
-      if(k==='failed'||!p||!iid)return true
-      const type=k==='review'||x.target_type==='MergeRequest'?'mr':'issue',key=`${p}/${type}/${iid}`
+      if(!p||!iid)return true
+      const type=['review','mine','ready','failed','unknown'].includes(k)||x.target_type==='MergeRequest'?'mr':x.target_type||'Issue',key=`${p}/${type}/${iid}`
       if(seen.has(key))return false
       seen.add(key);return true
     })
+  }
+  function QueueItem({go,k,x,retry}){
+    const d=x.decision,t=x.target||x,p=x.project?.id||x.project_id||t.project_id,id=t.iid
+    const mr=!!d||['review','ready','mine','unknown','failed'].includes(k)||x.target_type==='MergeRequest'
+    if(!id||!p||x.target_type&&!['Issue','MergeRequest','WorkItem'].includes(x.target_type))return workRow(go,k,x)
+    const page=mr?'mr':'issue',ref=(mr?'!':'#')+id,person=t.author||t.assignees?.[0]
+    const review=k==='review'||x.forReview,owned=k==='mine'||x.owned
+    const status=d?.key==='unknown'?'待核实':d?.blockingFailure?'CI 失败':d?.key==='review'&&review?'待我审查':d?.label||workKinds[k]||'已逾期'
+    const failures=(x.history?.length||0)+(d?.current?.status==='failed'&&Date.parse(stamp(d.current))>=Date.now()-30*86400000?1:0)
+    const meta=[`${pathOf(x)} ${ref}`,t.source_branch,t.due_date&&`截止 ${t.due_date}`,d?.nonBlockingFailure&&'非阻塞失败',failures>0&&`近 30 天失败 ${failures} 次`]
+    const toggle=e=>{if(e.key==='Escape'&&e.currentTarget.open){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}}
+    return h('details',{className:'gl-inbox-row',onKeyDown:toggle},h('summary',null,
+      h('span',{className:'gl-'+k},glyph(mr?'mine':'issues',17)),
+      h('span',{className:'gl-inbox-body'},h('b',null,t.title||x.body),h('small',null,meta.filter(Boolean).join(' · '))),
+      badge(status,status==='CI 失败'||k==='late'?'bad':d?.key==='mine'?'good':''),person&&h('span',{className:'gl-inbox-avatar',title:person.name},avatar(person,23)),h('span',{'aria-hidden':true},'›')),
+      h('div',{className:'gl-inbox-expanded'},
+        d&&hint([...new Set([owned&&'我发起的',review&&'指定我审查',...d.reasons||[],...d.errors||[]].filter(Boolean))].join(' · ')),
+        row(d?.key==='unknown'&&btn('重新核实',retry),d?.current?.id&&btn(d.current.status==='failed'?'查看失败任务':`当前流水线 #${d.current.id}`,()=>go('pipeline',{p,id:d.current.id}),'link'),
+          btn(mr?`查看 ${ref}`:'议题详情',()=>go(page,{p,id}),'link'),h(pages.PlanButton,{page,p,id,title:t.title,path:pathOf(x)})),
+        x.history?.length>0&&h('details',{onKeyDown:toggle},h('summary',null,`近 30 天历史失败 · ${x.history.length} 次`),x.history.map(y=>h('div',{key:y.id},btn(`流水线 #${y.id} · ${time(stamp(y))}`,()=>go('pipeline',{p,id:y.id}),'link'))))))
+  }
+  function Inbox({go,data,errors,retry,pending,order,waits=[]}){
+    const [filter,set]=useState('all'),[limit,more]=useState(6)
+    const review=new Set((data.review||[]).map(mrKey)),mine=new Set((data.mine||[]).map(mrKey))
+    const known=new Map((data.checked||[]).map(x=>[mrKey(x),x]))
+    const items=priorities(data,[...order,'unknown']).map(({k,x})=>{
+      const mr=x.target_type==='MergeRequest'?known.get(`${x.project?.id||x.project_id||x.target?.project_id}/${x.target?.iid}`):x
+      return {k,x:mr?.decision?{...mr,forReview:review.has(mrKey(mr)),owned:mine.has(mrKey(mr))}:x}
+    })
+    const shown=items.filter(({k,x})=>filter==='all'||k===filter||filter==='review'&&x.forReview||filter==='mine'&&x.owned||filter==='unknown'&&x.decision?.key==='unknown')
+    return h('div',{className:'gl-inbox'},
+      h('div',{className:'gl-section-title'},row(title('待我处理'),badge(pending?'…':shown.length)),
+        h('div',{className:'gl-inbox-tabs',role:'group','aria-label':'工作范围'},Object.entries({all:'全部',review:'待我审查',mine:'我发起的'}).map(([id,label])=>h('button',{type:'button',key:id,'aria-pressed':filter===id,onClick:()=>{set(id);more(6)}},label)))),
+      errors.length>0&&row(warning(errors),btn('重试读取',retry)),
+      waits.map(([source,r])=>h('div',{key:source,className:'row muted'},`仍在等待${source}`,r.cancel&&btn('停止等待',r.cancel))),
+      shown.slice(0,limit).map(({k,x})=>h(QueueItem,{key:x.decision?'mr/'+mrKey(x):k+'/'+x.id,go,k,x,retry})),
+      !shown.length&&hint(pending?'正在读取工作…':errors.length?'部分数据未取回':'没有匹配的工作'),
+      row(shown.length>limit&&btn('显示更多',()=>more(limit+12),'link'),data.unknown?.length>0&&btn(`${data.unknown.length} 项待核实`,()=>go('work',{kind:'unknown'}),'link'),btn('我的工作',()=>go('work'),'link'),btn('失败历史',()=>go('work',{kind:'history'}),'link')))
   }
   function useQueue(k,{user,server},prefs,enabled){
     return useLoad(()=>enabled?getQueue(k,user,prefs):null,[user.id,server,enabled])
@@ -140,18 +211,27 @@
     const enabled=!prefs.hidden.includes('metrics')||!prefs.hidden.includes('priority')
     const issues=useQueue('issues',props,prefs,enabled),review=useQueue('review',props,prefs,enabled)
     const mine=useQueue('mine',props,prefs,enabled),todos=useQueue('todos',props,prefs,enabled)
-    const ready=enabled&&!mine.loading&&!review.loading
+    const ready=enabled&&(!mine.loading||!!mine.data)&&(!review.loading||!!review.data)
     const ids=ready?[...new Set([...prefs.follow,...[...mine.data?.items||[],...review.data?.items||[]].map(x=>x.project_id).filter(Boolean)])]:[]
     const details=!prefs.hidden.includes('priority')
-    const failed=useLoad(()=>ready?failedPipelines(ids,[...mine.data?.items||[],...review.data?.items||[]],details):null,[props.server,props.user.id,ready,ids.join(),details])
-    const data={},errors=[],results={issues,review,mine,todos,failed}
+    const current=useLoad(()=>ready?inspectWork(props.user,prefs,mine.data?.items||[],review.data?.items||[]):null,[props.server,props.user.id,ready,prefs.follow.join(),(mine.data?.items||[]).map(mrKey).join(),(review.data?.items||[]).map(mrKey).join()])
+    const history=useLoad(()=>ready&&details?failedPipelines(ids,[],false):null,[props.server,props.user.id,ready,ids.join(),details])
+    const data={},errors=[],results={issues,review,mine,todos}
     for(const [key,r] of Object.entries(results)){
       if(r.error)errors.push(`${queues[key]}：${r.error}`)
       if(r.data?.items)data[key]=r.data.items
     }
-    if(data.mine)data.ready=data.mine.filter(canMerge)
+    if(current.data?.items){
+      const items=mergeHistory(current.data.items,history.data?.items||[]),byId=new Map(items.map(x=>[mrKey(x),x]))
+      Object.assign(data,currentGroups(items))
+      for(const k of ['mine','review'])if(data[k])data[k]=data[k].map(x=>byId.get(mrKey(x))).filter(Boolean)
+      data.checked=items
+      data.decisions=items.map(x=>x.decision)
+    }
     if(data.todos)data.comments=data.todos.filter(isNote)
-    return {data,errors:errors.concat(failed.data?.errors||[]),pending:Object.values(results).some(r=>r.loading)}
+    for(const r of [current,history])errors.push(...r.data?.errors||[],...r.error?[r.error]:[])
+    const sources={'我的 Issue':issues,'待我审查':review,'我的 MR':mine,'GitLab 待办':todos,'合并条件':current,'失败历史':history},loads=Object.values(sources)
+    return {data,errors,waits:Object.entries(sources).filter(([,r])=>r.slow),pending:loads.some(r=>r.loading),retry:()=>{for(const r of loads)if(r===current||r.error||r.data?.errors?.length)r.reload()}}
   }
   async function failedPipelines(ids,known=[],details=true){
     const since=new Date(Date.now()-30*86400000).toISOString()
@@ -179,8 +259,8 @@
     const p=x.project_id
     const result=useLoad(()=>all(`/projects/${p}/milestones/${x.id}/issues`),[p,x.id])
     return stack(row(hint(x.projectName),entry(go,'milestone',p,x.id,x.title),x.due_date&&badge(`${past(x.due_date)?'已逾期':'截止'} ${x.due_date}`,past(x.due_date)?'bad':'')),loadView(result,issues=>{
-      const left=issues.filter(i=>i.state!=='closed'),done=issues.length-left.length
-      return issues.length?row(h('progress',{max:issues.length,value:done,'aria-label':x.title}),`${Math.round(100*done/issues.length)}%`,hint(`剩余 ${left.length}/${issues.length} · 逾期 ${left.filter(i=>past(i.due_date)).length}`)):hint('尚未关联 Issue')
+      const unique=[...new Map(issues.map(i=>[i.id||i.iid,i])).values()],left=unique.filter(i=>i.state!=='closed'),done=unique.length-left.length
+      return unique.length?stack(row(`${done} / ${unique.length} 已关闭`,btn(`查看剩余 ${left.length} 项`,()=>go('issues',{p,state:'opened',milestone:x.title}),'link'),hint(`议题逾期 ${left.filter(i=>past(i.due_date)).length}`)),h('progress',{max:unique.length,value:done,'aria-label':x.title})):hint('尚未排入议题')
     }))
   }
   const getReleases=x=>all(`/projects/${x.id}/milestones`,{state:'active'}).then(ms=>ms.map(m=>({...m,project_id:x.id,projectName:projectName(x)})).sort(dueSort))
@@ -341,6 +421,7 @@
     const [state,setData]=useState(null),[retry,next]=useState(0)
     const key=calendarKey(server,user,path,end)
     const data=state?.key===key?state:cachedCalendar(key)
+    if(typeof useSignal==='function')useSignal('refreshData',()=>next(n=>n+1))
     useEffect(()=>streamCalendar(path,end,data,setData,key),[key,retry])
     const total=data?[...data.counts.values()].reduce((a,b)=>a+b,0):0
     const open=day=>go('activity',{...(p?{p}:{scope:'mine'}),...(day?{day}:{})})
@@ -463,19 +544,26 @@
         return row(key==='modules'?h('label',null,h('input',{type:'checkbox',checked:!prefs.hidden.includes(id),onChange:()=>save({hidden:toggle(prefs.hidden,id)})}),labels[id]):labels[id],btn('上移',()=>move(-1),'',i===0),btn('下移',()=>move(1),'',i===arr.length-1))
       })
     }
-    return h('details',{className:'gl-custom'},h('summary',{title:'自定义首页'},glyph('adjust'),'自定义'),stack(title('显示和排序'),section('modules',modules),title('处理优先级'),section('priority',reasons),btn('恢复默认布局和优先级',()=>save({hidden:[],priority:defaults.priority,modules:defaults.modules}))))
+    return h('details',{className:'gl-custom',onKeyDown:e=>{if(e.key==='Escape'&&e.currentTarget.open){e.stopPropagation();e.currentTarget.open=false;e.currentTarget.querySelector('summary').focus()}}},h('summary',{title:'自定义首页'},glyph('adjust'),'自定义'),stack(btn('采用新版布局，保留隐藏项',()=>save({modules:defaults.modules})),title('显示和排序'),section('modules',modules),title('处理优先级'),section('priority',reasons),btn('恢复默认布局和优先级',()=>save({hidden:[],priority:defaults.priority,modules:defaults.modules}))))
+  }
+  function HeaderProject({p}){
+    const project=useLoad(()=>api(`/projects/${p}`),[p])
+    return h('span',null,` · ${project.data?projectName(project.data):'项目 '+p}`)
   }
   function Home(props){
-    const [prefs,save]=usePrefs(props),ids=sortedFollow(prefs),personal=prefs.view==='personal'
-    const select=(view,label)=>h('button',{type:'button','aria-pressed':prefs.view===view,onClick:()=>save({view})},label)
+    const [prefs,save]=usePrefs(props),ids=sortedFollow(prefs),requested=props.route?.view
+    const view=['personal','management'].includes(requested)?requested:prefs.view,personal=view==='personal'
+    useEffect(()=>{props.onView?.(view);if(prefs.view!==view)save({view})},[view,props.server,props.user.id])
+    const select=(id,label)=>h('button',{type:'button','aria-pressed':view===id,onClick:()=>requested?props.go('home',{view:id}):save({view:id})},label)
+    const project=props.route?.p||ids[0]||prefs.recent[0]
     return h('div',{className:'gl-dashboard'},
-      h('div',{className:'gl-heading'},h('div',{className:'gl-modes',role:'group','aria-label':'首页视图'},select('personal','个人工作台'),select('management','项目管理')),
-        h('span',null,new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})),personal&&h(Customize,{prefs,save})),
+      (personal||!props.onView)&&h('div',{className:'gl-heading'},h('div',null,props.onView?h('h1',null,'个人工作台'):h('div',{className:'gl-modes',role:'group','aria-label':'首页视图'},select('personal','个人工作台'),select('management','项目管理')),
+        h('small',{className:'muted'},new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'}),project&&h(HeaderProject,{p:project}))),personal&&h(Customize,{prefs,save}),personal&&btn('＋ 新建 Issue',()=>project?props.go('issue',{p:project,id:'new'}):props.go('selectProject',{target:'issue',id:'new'}))),
       personal?h(Personal,{...props,prefs,save,ids}):h(pages.Management,{...props,follow:ids}))
   }
   function Personal(props){
     const {go,prefs,save,ids}=props
-    const {data,errors,pending}=useInbox(props,prefs)
+    const {data,errors,pending,retry,waits}=useInbox(props,prefs)
     const showProjects=!prefs.hidden.includes('following')||!prefs.hidden.includes('releases')
     const followed=useLoad(()=>showProjects?projectsById(ids):null,[showProjects,ids.join()])
     const stars=useLoad(()=>ids.length&&!prefs.hidden.includes('following')?all('/projects',{starred:true,simple:true}):Promise.resolve([]),[ids.join(),prefs.hidden.includes('following')])
@@ -485,9 +573,9 @@
     },[followed.data,prefs.hidden.includes('releases')])
     function render(k){
       if(k==='plan')return h(pages.TodayPlan,props)
-      if(k==='resume')return h(pages.ResumeWork,props)
-      if(k==='metrics')return stack(warning(errors),h('div',{className:'gl-numbers'},...Object.keys(queues).filter(key=>key!=='comments').map(key=>h('button',{key,'data-kind':key,className:'gl-stat gl-'+key,title:key==='failed'?'关注及相关 MR 项目近 30 天的失败流水线':queues[key],onClick:()=>go(key==='todos'?'todos':'work',{kind:key})},h('span',null,glyph(key,17),queues[key]),h('strong',{className:data[key]?.length?'':'zero'},data[key]?.length??'—')))))
-      if(k==='priority'){const items=priorities(data,prefs.priority);return stack(prefs.hidden.includes('metrics')&&warning(errors),h('div',{className:'gl-tasks'},items.length?items.slice(0,6).map(({k,x})=>h('div',{key:k+x.id},workRow(go,k,x))):hint(pending?'加载中…':'暂无优先事项')))}
+      if(k==='resume')return h(pages.ResumeWork,{...props,decisions:data.decisions})
+      if(k==='metrics')return stack(warning(errors),h('div',{className:'gl-numbers'},...Object.keys(queues).filter(key=>key!=='comments').map(key=>h('button',{key,'data-kind':key,className:'gl-stat gl-'+key,title:queues[key],onClick:()=>go(key==='todos'?'todos':'work',{kind:key})},h('span',null,glyph(key,17),queues[key]),h('strong',{className:data[key]?.length?'':'zero'},data[key]?.length??'—')))))
+      if(k==='priority')return h(Inbox,{go,data,errors,pending,retry,waits,order:prefs.priority})
       if(k==='calendar')return h(Calendar,{user:props.user,server:props.server,go})
       if(k==='activity')return h(Activity,{...props,embedded:true})
       if(!ids.length)return row(hint('暂无关注项目'),btn('浏览项目',()=>go('projects')))
@@ -495,8 +583,11 @@
       return loadView(followed,()=>loadView(releases,r=>stack(warning(r.errors),list(r.items.filter(x=>x.due_date).sort(dueSort).slice(0,8),x=>h(Release,{x,go}),'暂无近期里程碑'))))
     }
     const shown=prefs.modules.filter(k=>!prefs.hidden.includes(k)&&!(k==='releases'&&!ids.length&&!prefs.hidden.includes('following')))
-    const sections=shown.map(k=>h('section',{key:k,className:'gl-block gl-block-'+k},!['metrics','calendar'].includes(k)&&h('div',{className:'gl-section-title'},title(modules[k]),k==='priority'&&btn('我的工作',()=>go('work'),'link'),k==='activity'&&btn('查看全部',()=>go('activity'),'link')),render(k)))
-    return stack(h(pages.Reports,{...props,p:undefined,project:undefined}),h('div',{className:'gl-sections'},...sections))
+    const section=k=>h('section',{key:k,'aria-label':modules[k],className:'gl-block gl-block-'+k},['activity','following','releases'].includes(k)&&h('div',{className:'gl-section-title'},title(modules[k]),k==='activity'&&btn('查看全部',()=>go('activity'),'link')),render(k))
+    const left=shown.filter(k=>['resume','priority'].includes(k)),right=shown.filter(k=>['plan','releases','activity'].includes(k))
+    const split=prefs.modules.join()===defaults.modules.join()&&left.length&&right.length
+    const sections=split?[h('div',{key:'main',className:'gl-home-columns'},h('div',null,left.map(section)),h('div',null,right.map(section))),...shown.filter(k=>!left.includes(k)&&!right.includes(k)).map(section)]:shown.map(section)
+    return stack(h('div',{className:'gl-sections'},...sections),h(pages.Reports,{...props,p:undefined,project:undefined}))
   }
   Object.assign(pages,{home:Home,projects:Projects,overview:Overview,members:Members,activity:Activity,work:Work,todos:Work,search:Search})
 })();

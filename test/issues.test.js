@@ -49,7 +49,7 @@ test('issue and board feeds forward the requested page, retain filters and rende
     const useLoad=()=>({data:[{id:1,name:'Development',labels:['team'],label:{name:'bug'}}]});
     const useFeed=(fetch,deps,size)=>({fetch,size,data:[],hasMore:true});
     const api=async(path,query)=>{calls.push({path,query});return []};
-    new Function('React','pages','h','btn','useLoad','loadView','useFeed','FeedEnd','api','enc',source)(React,pages,h,()=>null,useLoad,(r,render)=>render(r.data),useFeed,FeedEnd,api,encodeURIComponent);
+    new Function('React','pages','h','btn','useLoad','loadView','useFeed','FeedEnd','api','enc','glyph',source)(React,pages,h,()=>null,useLoad,(r,render)=>render(r.data),useFeed,FeedEnd,api,encodeURIComponent,name=>name);
     new Function('React','pages','useLoad',labelSource)(React,pages,useLoad);
     pages[page]({route:{p:7,assignee:3,milestone:'Release',labels:'bug,UI'},user:{id:3}});
     assert.equal(ends.length,1);await ends[0].fetch(2);
@@ -114,9 +114,11 @@ test('board card disclosure exposes keyboard move and restores focus on Escape',
   const code=source.replace(/\}\)\(\);\s*$/, 'return BoardCard;})();').replace(';(() => {','return (() => {');
   const Card=new Function('React','pages','h','btn','badge','avatar',code)(React,{},h,label=>h('button',{},label),s=>s,()=>null);
   const render=()=>Card({props:{route:{p:1}},i:issue,col:todo,columns,c:{members:[]},move:async(i,from,to)=>{destination=to}});
-  const collapsed=render();assert.equal(collapsed.props.draggable,true);
+  const collapsed=render();assert.ok(!collapsed.props.draggable);
+  assert.equal(collapsed.children[0].children[0].props.draggable,true);
+  assert.equal(typeof collapsed.children[0].children[0].props.onDragStart,'function');
   const trigger=collapsed.children[0].children.at(-1);assert.equal(trigger.props['aria-expanded'],false);trigger.props.onClick();
-  const expanded=render();assert.equal(expanded.props.draggable,false);
+  const expanded=render();assert.equal(expanded.children[0].children[0],false);
   const move=expanded.children.at(-1).children[1];assert.equal(move.children[0],'移动到');
   move.children[1].props.onChange({target:{value:doing.key}});assert.equal(destination,doing);
   expanded.props.onKeyDown({key:'Escape',stopPropagation(){}});assert.equal(open,false);assert.equal(focus,true);
@@ -128,7 +130,12 @@ test('board columns and moves preserve unrelated labels and reopen closed cards'
   assert.deepEqual(transition(issue,todo,closed,columns),{state_event:'close'});
   const old={...issue,state:'closed'};
   assert.deepEqual(columns.filter(c=>inColumn(old,c,columns)),[closed]);
-  assert.deepEqual(transition(old,closed,open,columns),{state_event:'reopen',remove_labels:'status::todo'});
+  assert.deepEqual(transition(old,closed,open,columns),{state_event:'reopen'});
+  assert.deepEqual(transition(old,closed,doing,columns),{state_event:'reopen',remove_labels:'status::todo',add_labels:'status::doing'});
+  const categoryColumn=asColumns([{id:8,position:0,label:{name:'bug'}},{id:9,position:1,label:{name:'status::doing'}}]);
+  const [,bugCol,doingCol]=categoryColumn;
+  assert.deepEqual(transition({...issue,labels:['bug','backend','status::doing']},doingCol,categoryColumn[0],categoryColumn),{remove_labels:'status::doing'});
+  assert.deepEqual(transition({...issue,labels:['bug','backend']},bugCol,categoryColumn[0],categoryColumn),{});
   assert.deepEqual(transition(issue,todo,todo,columns),{});
 });
 test('editing sends just changed fields including explicit removals',()=>{
@@ -151,6 +158,8 @@ test('milestone counts closed work once, respects inclusive dates and identifies
   assert.equal(s.elapsed,50);assert.equal(s.completion,33);assert.equal(s.closed,1);
   assert.equal(s.late.length,1);assert.equal(s.blocked.length,1);
   assert.equal(s.people[0].total,2);assert.equal(s.people[1].user,null);
+  const expired=stats({due_date:'2026-02-05'},[{...issue,due_date:null}],'2026-02-06');
+  assert.equal(expired.late.length,0);assert.equal(expired.milestoneOverdue,true);
   assert.equal(stats({},[]).elapsed,null);assert.equal(stats(m,[],'2027-01-01').elapsed,100);
 });
 test('branch detection combines GitLab convention and MR refs without partial ID matches',()=>{

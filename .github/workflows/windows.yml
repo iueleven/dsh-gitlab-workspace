@@ -53,6 +53,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: windows-package
@@ -61,6 +64,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check *.sha256
+          notes=(--generate-notes)
+          if [ -f "doc/releases/$GITHUB_REF_NAME.md" ]; then
+            notes=(--notes-file "doc/releases/$GITHUB_REF_NAME.md")
+          fi
           gh release create "$GITHUB_REF_NAME" *.zip *.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "GitLab Workspace $GITHUB_REF_NAME" \
-            --notes 'Windows 离线插件，含中英文说明和 MIT 许可。下载 Windows.zip 并核对 SHA-256，升级后完全退出并重启 DSH。Windows offline bundle with bilingual guides. Verify the checksum, extract and restart DSH. Interactive folder selection and live GitLab writes require manual verification.'
+            "${notes[@]}"
